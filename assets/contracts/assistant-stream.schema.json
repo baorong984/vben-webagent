@@ -1,9 +1,9 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "assistant-stream.core.json",
-  "title": "智能助手统一流契约（骨架通用核心）",
+  "title": "智能助手统一流契约（通用核心）",
   "version": "1.4.0-core",
-  "description": "骨架通用核心：仅保留 question / history / context 入参与通用帧（status / delta / workflow / data_query / error / done / ui_action）。应用专属入参与工具帧由 apps/<app>/contract/assistant-stream.schema.json 覆盖提供。",
+  "description": "通用核心：仅保留 question / history / context 入参与通用帧（status / delta / workflow / data_query / error / done / ui_action）。应用专属入参与工具帧由 apps/<app>/contract/assistant-stream.schema.json 覆盖提供。",
   "$defs": {
     "request": {
       "type": "object",

@@ -3,7 +3,7 @@
   "$id": "data-visualize.schema.json",
   "title": "后置图表与解读合成契约（1.0.0）",
   "version": "1.0.0",
-  "description": "lab POST /v1/data/visualize 的请求体与响应体契约（全字段 snake_case）。拓扑：调用方网关 问数执行器完成 RBAC 表授权 + 只读/边/列守卫 + permission scope 派生子表包裹 + 敏感列物理剥离并查出结果后，将脱敏 rows_sample（≤50 行）发往 lab（Bearer AGENT_API_KEY，服务端对服务端）；lab 直读后端 KB 补齐涉及列 DDL type/comment，动态合成 chart_spec 与接地 summary。rows_sample 仅内存消费，严禁写入 lab app.log，亦不写入调用方数据库 llm_chat_record。chart_spec / chart_series_item 定义与 assistant-stream.schema.json 同形（测试锁双份零漂移）；响应 chart_spec 为 null 时前端仅展示表格。",
+  "description": "lab POST /v1/data/visualize 的请求体与响应体契约（全字段 snake_case）。拓扑：调用方网关 问数执行器完成 RBAC 表授权 + 只读/边/列守卫 + permission scope 派生子表包裹 + 敏感列物理剥离并查出结果后，将脱敏 rows_sample（≤50 行）发往 lab（Bearer AGENT_API_KEY，服务端对服务端）；lab 直读后端 KB 补齐涉及列 DDL type/comment，动态合成 chart_spec 与接地 summary。rows_sample 仅内存消费，严禁写入 lab app.log，亦不写入调用方数据库 llm_chat_record。chart_spec / chart_series_item 定义与 assistant-stream.schema.json 同形；响应 chart_spec 为 null 时前端仅展示表格。",
   "$defs": {
     "request": {
       "type": "object",

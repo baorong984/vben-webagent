@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "workflow-match.schema.json",
-  "title": "C-1 单工作流匹配契约",
-  "description": "请求体与 WorkflowSelection 响应体的最小结构契约。单一事实源 = Console 资产仓 web/src/utils/workflowSelector.ts 的 WorkflowSelection 接口 + web/src/layouts/port/index.ts 的 ai_assistant_context_type（只读抄录，见 contract/README.md）。本文件不约束传输信封（code/msg/data）与 SSE。**内核契约**：由匹配内核与 assistant 统一流的 selection 子形状（$ref）消费；历史只走顶层 history。",
+  "title": "单工作流匹配契约",
+  "description": "请求体与 WorkflowSelection 响应体的最小结构契约。前端页面上下文与 selection 形状以本文件为对拍基准（见 contract/README.md）；本文件不约束传输信封（code/msg/data）与 SSE。由匹配内核与 assistant 统一流的 selection 子形状（$ref）消费；历史只走顶层 history。",
   "$defs": {
     "request": {
       "type": "object",
@@ -25,7 +25,7 @@
     "context": {
       "type": "object",
       "additionalProperties": false,
-      "description": "前端 3 字段抄录自 ai_assistant_context_type（Console 资产仓 web/src/layouts/port/index.ts）；authorized_paths 由调用方网关 llm_rbac_routes.go 强制注入，前端不传。原 workflow_selection_context_type 已随 Step 3 退役",
+      "description": "前端提供 current_path / current_title / page_context 三个字段；authorized_paths 由调用方网关强制注入，前端不传。",
       "properties": {
         "current_path": {
           "type": "string",
@@ -47,7 +47,7 @@
           "items": {
             "type": "string"
           },
-          "description": "当前会话已授权的业务页面地址；只提供这些页面能到达的工作流（一期权限预过滤为开放项 O-3，执行器兜底）"
+          "description": "当前会话已授权的业务页面地址；只提供这些页面能到达的工作流（由执行器兜底校验）"
         }
       }
     },
@@ -55,7 +55,7 @@
       "type": "object",
       "minProperties": 1,
       "additionalProperties": false,
-      "description": "抄录自 WorkflowSelection（Console 资产仓 workflowSelector.ts:10-32）。约束归一化后的最终 selection：空串/重复候选已被前端 normalize_candidates 去除，params 已按 params_schema 白名单过滤。三种出口（选中 workflow_id / unsupported / needs_input）的互斥由提示词层规则保证，schema 不强制。",
+      "description": "约束归一化后的最终 selection：空串/重复候选已被前端归一化去除，params 已按 params_schema 白名单过滤。三种出口（选中 workflow_id / unsupported / needs_input）的互斥由提示词层规则保证，schema 不强制。",
       "properties": {
         "workflow_id": {
           "type": "string",
