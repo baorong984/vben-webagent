@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "asr-transcribe.schema.json",
+  "title": "语音输入识别转发契约（1.0.0）",
+  "version": "1.0.0",
+  "description": "lab POST /v1/asr/transcribe 的请求体与响应体契约（全字段 snake_case）。拓扑：调用方网关 中继（POST /v1/base/llm/asr，JWT+permission scope+RBAC llm:chat）→ lab（Bearer AGENT_API_KEY，服务端对服务端）→ OpenAI-compatible ASR endpoint；浏览器不直连 lab、不持密钥。JSON 形态供自测与契约对拍，生产流量走 multipart 文件字段 audio（不经本 schema）。响应为裸对象（无 code/msg/data 包裹）。音频字节、base64 与识别文本任何情况下不落日志。",
+  "$defs": {
+    "request": {
+      "type": "object",
+      "required": [
+        "audio_base64"
+      ],
+      "additionalProperties": false,
+      "description": "JSON 形态请求体：audio_base64 为音频字节的 base64（允许 data:<mime>;base64, 前缀）；解码后字节 ∈ [1024, 7340032]（7MB 硬限，base64 后 ≈9.3MB 留 provider size limits）",
+      "properties": {
+        "audio_base64": {
+          "type": "string",
+          "minLength": 1368,
+          "description": "base64 音频（1024 字节 → 含填充 1368 字符）；允许 data URI 前缀，前缀中的 mime 优先于 mime 字段"
+        },
+        "mime": {
+          "type": "string",
+          "pattern": "^audio/[a-z0-9.+-]+$",
+          "description": "音频 MIME；缺省 audio/webm（浏览器 MediaRecorder 默认 webm/opus，在 ASR endpoint ASR model 支持容器清单内）"
+        }
+      }
+    },
+    "response": {
+      "type": "object",
+      "required": [
+        "text",
+        "language",
+        "elapsed_ms"
+      ],
+      "additionalProperties": false,
+      "description": "200 裸响应：text 为识别文本；language 取 provider annotations[0].language（缺失为 null）；elapsed_ms 为 lab 出站耗时毫秒",
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "description": "识别文本（choices[0].message.content 去首尾空白；空文本映射 asr_empty_text 502）"
+        },
+        "language": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "被识别语种（如 zh/en）；annotations 缺失时为 null"
+        },
+        "elapsed_ms": {
+          "type": "number",
+          "minimum": 0,
+          "description": "lab 调 ASR endpoint 的耗时毫秒"
+        }
+      }
+    }
+  }
+}

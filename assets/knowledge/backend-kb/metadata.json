@@ -1,0 +1,35 @@
+{
+  "project": "webagent-console-demo",
+  "branch": "main",
+  "version": "0.3.0",
+  "generatedAt": "2026-12-23T18:30:00.000Z",
+  "dialect": "mysql",
+  "migrationBaseline": "demo-0001",
+  "totalModules": 1,
+  "totalTables": 2,
+  "modules": [
+    {
+      "name": "demo_ticket",
+      "description": "演示客户与工单业务——工单、客户两张事实表，用于后台管理页面、NL→SQL 问数链路、通用只读守卫与图表合成。",
+      "factTableCount": 2
+    }
+  ],
+  "forbidden_tables": [
+    "roles",
+    "users",
+    "menus",
+    "conversations",
+    "chat_records",
+    "compose_audits",
+    "model_profile"
+  ],
+  "join_edges": [
+    {
+      "from_table": "demo_tickets",
+      "from_column": "customer_id",
+      "to_table": "demo_customers",
+      "to_column": "id",
+      "cardinality": "N:1"
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "demoQuery": {
+    "question": "演示问数",
+    "sql": "SELECT status, COUNT(*) AS ticket_count, SUM(amount) AS total_amount FROM demo_tickets GROUP BY status ORDER BY ticket_count DESC, status ASC",
+    "tables": [
+      "demo_tickets"
+    ],
+    "columns": [
+      {
+        "name": "status",
+        "label": "状态"
+      },
+      {
+        "name": "ticket_count",
+        "label": "工单数"
+      },
+      {
+        "name": "total_amount",
+        "label": "金额合计"
+      }
+    ],
+    "title": "演示工单状态统计",
+    "displayMode": "table"
+  }
+}

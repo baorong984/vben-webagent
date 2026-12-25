@@ -1,0 +1,209 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "data-visualize.schema.json",
+  "title": "后置图表与解读合成契约（1.0.0）",
+  "version": "1.0.0",
+  "description": "lab POST /v1/data/visualize 的请求体与响应体契约（全字段 snake_case）。拓扑：调用方网关 问数执行器完成 RBAC 表授权 + 只读/边/列守卫 + permission scope 派生子表包裹 + 敏感列物理剥离并查出结果后，将脱敏 rows_sample（≤50 行）发往 lab（Bearer AGENT_API_KEY，服务端对服务端）；lab 直读后端 KB 补齐涉及列 DDL type/comment，动态合成 chart_spec 与接地 summary。rows_sample 仅内存消费，严禁写入 lab app.log，亦不写入调用方数据库 llm_chat_record。chart_spec / chart_series_item 定义与 assistant-stream.schema.json 同形（测试锁双份零漂移）；响应 chart_spec 为 null 时前端仅展示表格。",
+  "$defs": {
+    "request": {
+      "type": "object",
+      "required": [
+        "question",
+        "tables",
+        "columns",
+        "rows_sample",
+        "total_rows",
+        "truncated"
+      ],
+      "additionalProperties": false,
+      "description": "Go→lab 请求体：question 为本轮问数原句；history_hint 为可选上一轮追问上下文摘要（≤500 字）；rows_sample 为 permission scope 定界且脱敏后的结果样本（上限 50 行，单元格 string|number，NULL 已由 Go 归一化为空串）",
+      "properties": {
+        "question": {
+          "type": "string",
+          "minLength": 1,
+          "description": "本轮问数原句（显式指定图型时最高优先级服从）"
+        },
+        "history_hint": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "可选上一轮追问上下文摘要（schema 级留痕，不含运行期数据值）"
+        },
+        "tables": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "description": "问数 SQL 引用的真实业务表名；lab 据此直读后端 KB 提取涉及列 DDL type/comment"
+        },
+        "columns": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/column"
+          },
+          "description": "结果列定义（与 data_query.columns 同源）；chart_spec 的 category_key 与 series[].key 只能取自这里的 name"
+        },
+        "rows_sample": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": [
+                "string",
+                "number"
+              ]
+            }
+          },
+          "description": "脱敏结果样本（≤50 行，与 columns 对齐）；严禁写入 lab app.log"
+        },
+        "total_rows": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "本次返回总行数（可大于 rows_sample 长度；>20 且非时序优先 null 或 horizontal_bar）"
+        },
+        "truncated": {
+          "type": "boolean",
+          "description": "是否因 LIMIT 截断（Go LIMIT+1 探测口径）"
+        }
+      }
+    },
+    "column": {
+      "type": "object",
+      "required": [
+        "name",
+        "label"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "description": "列名（SQL SELECT 别名 / 返回列名）"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "description": "中文列标题"
+        }
+      }
+    },
+    "chart_series_item": {
+      "type": "object",
+      "required": [
+        "key",
+        "label"
+      ],
+      "additionalProperties": false,
+      "description": "图表系列定义：key 精确绑定 columns[].name，前端从完整 rows 按 key 取数绘制，模型不手抄数值",
+      "properties": {
+        "key": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "description": "系列数值列名，必须精确存在于 columns[].name"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "description": "干净中文图例名（非空且系列间互不重复）"
+        },
+        "y_axis_index": {
+          "type": "integer",
+          "enum": [
+            0,
+            1
+          ],
+          "description": "所属 Y 轴（可选，缺省 0）；dual_axis 时系列必须覆盖 0 与 1 两轴"
+        }
+      }
+    },
+    "chart_spec": {
+      "type": "object",
+      "required": [
+        "chart_type",
+        "title",
+        "series",
+        "default_view"
+      ],
+      "additionalProperties": false,
+      "description": "声明式图表规格（全字段 snake_case）：由 lab /v1/data/visualize 基于脱敏样本动态合成，Go 零信任复核列键后随 data_result 下发；不适合画图时为 null（前端仅展示表格）。category_key 除单行多指标饼图外必填",
+      "properties": {
+        "chart_type": {
+          "type": "string",
+          "enum": [
+            "bar",
+            "stacked_bar",
+            "horizontal_bar",
+            "line",
+            "pie",
+            "dual_axis"
+          ],
+          "description": "6 种标准图型：分组柱状 / 堆叠柱状 / 水平排行条形 / 趋势折线 / 环形占比（多行单指标或单行多指标）/ 左柱右线双轴"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "description": "图表标题（中文）"
+        },
+        "category_key": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "description": "类目轴列名（单行多指标饼图可省略；其余图型必填且须属于 columns[].name）"
+        },
+        "series": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/chart_series_item"
+          },
+          "description": "数值系列列表"
+        },
+        "y_axis_units": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "各 Y 轴单位（可选；dual_axis 形如 [\"张\", \"%\"]）"
+        },
+        "default_view": {
+          "type": "string",
+          "enum": [
+            "chart",
+            "table"
+          ],
+          "description": "卡片初始激活视图"
+        }
+      }
+    },
+    "response": {
+      "type": "object",
+      "required": [
+        "summary",
+        "chart_spec"
+      ],
+      "additionalProperties": false,
+      "description": "lab→Go 响应体（200 裸对象，无 code/msg/data 包裹）：summary 严格基于真实样本撰写（1~2 句 ≤160 字）；chart_spec 为 null = 不适合画图（纯明细表 / 全空行 / 大行数非时序），Go fail-safe 降级同形",
+      "properties": {
+        "summary": {
+          "type": "string",
+          "description": "接地数据解读（1~2 句，≤160 字，严禁编造样本外数字）"
+        },
+        "chart_spec": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/chart_spec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "声明式图表规格或 null"
+        }
+      }
+    }
+  }
+}

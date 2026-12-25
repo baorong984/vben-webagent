@@ -1,0 +1,160 @@
+{
+  "module": "system-logs",
+  "description": "操作日志页面（路由 /system/logs）。查看后台增删改操作的审计日志，支持按关键字、模块与请求方法筛选。",
+  "routePath": "/system/logs",
+  "capabilities": [
+    "按关键字/模块/请求方法筛选操作日志",
+    "查看操作人、模块、动作、路径、状态码、耗时与 IP"
+  ],
+  "operations": [
+    {
+      "name": "queryLogs",
+      "type": "action",
+      "description": "筛选操作日志"
+    }
+  ],
+  "fields": [
+    {
+      "name": "keyword",
+      "type": "string",
+      "description": "用户名或路径关键字"
+    },
+    {
+      "name": "module",
+      "type": "string",
+      "description": "业务模块名称"
+    },
+    {
+      "name": "method",
+      "type": "string",
+      "description": "HTTP 方法"
+    }
+  ],
+  "apis": [
+    "GET /api/system/logs"
+  ],
+  "actions": [
+    {
+      "name": "queryLogs",
+      "description": "筛选操作日志",
+      "params": [
+        "keyword",
+        "module",
+        "method"
+      ]
+    }
+  ],
+  "workflows": [
+    {
+      "id": "open_system_logs",
+      "name": "打开操作日志",
+      "description": "跳转到操作日志页面（/system/logs）",
+      "crud": "query",
+      "keywords": [
+        "操作日志",
+        "审计日志",
+        "操作记录"
+      ],
+      "steps": [
+        {
+          "type": "navigate",
+          "params": {
+            "path": "/system/logs"
+          },
+          "description": "跳转至「操作日志」页面"
+        }
+      ]
+    },
+    {
+      "id": "system_logs__query",
+      "name": "筛选操作日志",
+      "description": "按关键字、模块或请求方法筛选操作日志",
+      "crud": "query",
+      "keywords": [
+        "筛选操作日志",
+        "查询操作日志",
+        "查看审计日志"
+      ],
+      "params_schema": {
+        "keyword": {
+          "type": "string",
+          "description": "用户名、模块或路径关键字",
+          "required": false
+        },
+        "module": {
+          "type": "string",
+          "description": "模块名称",
+          "required": false,
+          "enum": [
+            "客户管理",
+            "工单管理",
+            "用户管理",
+            "角色权限",
+            "菜单管理",
+            "部门管理",
+            "字典管理"
+          ]
+        },
+        "method": {
+          "type": "string",
+          "description": "请求方法",
+          "required": false,
+          "enum": [
+            "POST",
+            "PUT",
+            "DELETE"
+          ]
+        }
+      },
+      "steps": [
+        {
+          "type": "navigate",
+          "params": {
+            "path": "/system/logs"
+          },
+          "description": "跳转至「操作日志」页面"
+        },
+        {
+          "type": "form_fill",
+          "params": {
+            "form": "log-filter",
+            "field": "keyword",
+            "value": "{{keyword}}"
+          },
+          "description": "填写关键字"
+        },
+        {
+          "type": "form_fill",
+          "params": {
+            "form": "log-filter",
+            "field": "module",
+            "value": "{{module}}"
+          },
+          "description": "选择模块"
+        },
+        {
+          "type": "form_fill",
+          "params": {
+            "form": "log-filter",
+            "field": "method",
+            "value": "{{method}}"
+          },
+          "description": "选择请求方法"
+        },
+        {
+          "type": "click",
+          "params": {
+            "selector": "log-search"
+          },
+          "description": "点击查询"
+        }
+      ]
+    }
+  ],
+  "metadata": {
+    "sourceCommit": "0.3.0",
+    "title": "操作日志",
+    "routePath": "/system/logs",
+    "permission": "system:log:view"
+  }
+}

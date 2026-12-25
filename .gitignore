@@ -1,0 +1,35 @@
+# Dependencies / build outputs
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+
+# Go
+gateway/bin/
+gateway/webagent-gateway
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+control/.venv/
+
+# Local runtime state
+/data/
+/logs/
+*.db
+*.db-shm
+*.db-wal
+*.log
+
+# Local configuration / secrets (never commit)
+.env
+.env.full
+.env.local
+.env.*.local
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/

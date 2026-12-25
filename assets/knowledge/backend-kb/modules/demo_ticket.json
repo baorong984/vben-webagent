@@ -1,0 +1,155 @@
+{
+  "dialect": "mysql",
+  "name": "demo_ticket",
+  "description": "演示客户与工单业务——工单、客户两张事实表，用于后台管理页面、NL→SQL 问数链路、通用只读守卫与图表合成。",
+  "module": "demo",
+  "source_route": "demo",
+  "auth": "",
+  "permission_codes": [
+    "demo:ticket:view"
+  ],
+  "endpoints": [
+    "GET /api/demo/tickets",
+    "GET /api/demo/customers"
+  ],
+  "tags": [
+    "客户管理",
+    "工单管理",
+    "工单状态",
+    "优先级",
+    "金额",
+    "区域"
+  ],
+  "fact_tables": [
+    "demo_tickets",
+    "demo_customers"
+  ],
+  "tables": [
+    {
+      "name": "demo_tickets",
+      "comment": "演示工单事实表",
+      "primary_key": [
+        "id"
+      ],
+      "unique_keys": [],
+      "indexes": [
+        {
+          "name": "idx_demo_tickets_customer",
+          "columns": [
+            "customer_id"
+          ]
+        },
+        {
+          "name": "idx_demo_tickets_status",
+          "columns": [
+            "status"
+          ]
+        }
+      ],
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGINT",
+          "nullable": false,
+          "default": null,
+          "comment": "工单ID"
+        },
+        {
+          "name": "customer_id",
+          "type": "BIGINT",
+          "nullable": false,
+          "default": null,
+          "comment": "所属客户ID（关联 demo_customers.id）"
+        },
+        {
+          "name": "title",
+          "type": "VARCHAR(128)",
+          "nullable": false,
+          "default": null,
+          "comment": "工单标题"
+        },
+        {
+          "name": "category",
+          "type": "VARCHAR(32)",
+          "nullable": false,
+          "default": null,
+          "comment": "工单分类：巡检 / 维修 / 咨询"
+        },
+        {
+          "name": "status",
+          "type": "VARCHAR(16)",
+          "nullable": false,
+          "default": null,
+          "comment": "工单状态：open / processing / resolved / closed"
+        },
+        {
+          "name": "priority",
+          "type": "VARCHAR(16)",
+          "nullable": false,
+          "default": null,
+          "comment": "优先级：low / medium / high"
+        },
+        {
+          "name": "amount",
+          "type": "DECIMAL(12,2)",
+          "nullable": false,
+          "default": null,
+          "comment": "工单金额（元）"
+        },
+        {
+          "name": "contact_phone",
+          "type": "VARCHAR(32)",
+          "nullable": true,
+          "default": null,
+          "comment": "联系人电话"
+        },
+        {
+          "name": "created_date",
+          "type": "DATE",
+          "nullable": false,
+          "default": null,
+          "comment": "创建日期"
+        }
+      ]
+    },
+    {
+      "name": "demo_customers",
+      "comment": "演示客户维度表",
+      "primary_key": [
+        "id"
+      ],
+      "unique_keys": [],
+      "indexes": [],
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGINT",
+          "nullable": false,
+          "default": null,
+          "comment": "客户ID"
+        },
+        {
+          "name": "name",
+          "type": "VARCHAR(64)",
+          "nullable": false,
+          "default": null,
+          "comment": "客户名称"
+        },
+        {
+          "name": "region",
+          "type": "VARCHAR(32)",
+          "nullable": false,
+          "default": null,
+          "comment": "所属区域：华东 / 华北 / 华南 / 西南"
+        },
+        {
+          "name": "contact_phone",
+          "type": "VARCHAR(32)",
+          "nullable": true,
+          "default": null,
+          "comment": "联系电话"
+        }
+      ]
+    }
+  ]
+}

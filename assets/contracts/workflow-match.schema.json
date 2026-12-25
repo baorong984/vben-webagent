@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "workflow-match.schema.json",
+  "title": "C-1 单工作流匹配契约",
+  "description": "请求体与 WorkflowSelection 响应体的最小结构契约。单一事实源 = Console 资产仓 web/src/utils/workflowSelector.ts 的 WorkflowSelection 接口 + web/src/layouts/port/index.ts 的 ai_assistant_context_type（只读抄录，见 contract/README.md）。本文件不约束传输信封（code/msg/data）与 SSE。**内核契约**：由匹配内核与 assistant 统一流的 selection 子形状（$ref）消费；历史只走顶层 history。",
+  "$defs": {
+    "request": {
+      "type": "object",
+      "required": [
+        "question"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "question": {
+          "type": "string",
+          "minLength": 1,
+          "description": "用户自然语言请求（必填）"
+        },
+        "context": {
+          "$ref": "#/$defs/context",
+          "description": "页面上下文（可选）；缺省字段表示页面没有提供该信息"
+        }
+      }
+    },
+    "context": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "前端 3 字段抄录自 ai_assistant_context_type（Console 资产仓 web/src/layouts/port/index.ts）；authorized_paths 由调用方网关 llm_rbac_routes.go 强制注入，前端不传。原 workflow_selection_context_type 已随 Step 3 退役",
+      "properties": {
+        "current_path": {
+          "type": "string",
+          "description": "当前路由路径"
+        },
+        "current_title": {
+          "type": "string",
+          "description": "当前页面标题"
+        },
+        "page_context": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object"
+          },
+          "description": "已挂载页面提供的状态快照，键为模块标识，值为该模块的只读快照对象"
+        },
+        "authorized_paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "当前会话已授权的业务页面地址；只提供这些页面能到达的工作流（一期权限预过滤为开放项 O-3，执行器兜底）"
+        }
+      }
+    },
+    "response": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "description": "抄录自 WorkflowSelection（Console 资产仓 workflowSelector.ts:10-32）。约束归一化后的最终 selection：空串/重复候选已被前端 normalize_candidates 去除，params 已按 params_schema 白名单过滤。三种出口（选中 workflow_id / unsupported / needs_input）的互斥由提示词层规则保证，schema 不强制。",
+      "properties": {
+        "workflow_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "选中的工作流 ID"
+        },
+        "params": {
+          "type": "object",
+          "description": "AI 提取的参数（Record<string, any>）；缺键表示保留页面原值。值为语义值（名称/日期字符串等），禁止携带 org_id、role_ids 等内部标识——换算由前端钩子对权限过滤后的候选缓存完成（见 README「语义值边界」）"
+        },
+        "cleared_params": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true,
+          "description": "用户明确要求清空的参数名，执行时会置为空值"
+        },
+        "reasoning": {
+          "type": "string",
+          "description": "AI 的推理过程"
+        },
+        "unsupported": {
+          "type": "boolean",
+          "description": "是否为不支持的操作"
+        },
+        "needs_input": {
+          "type": "boolean",
+          "description": "目标依赖页面当前状态才能确定，需要用户补充信息后重新提问"
+        },
+        "candidates": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true,
+          "maxItems": 10,
+          "description": "补问候选，顺序即用户回答「第一个/第二个」时的顺序；只放能唯一确定的单位名称或完整路径，最多 10 项"
+        },
+        "intent": {
+          "type": "string",
+          "description": "用户意图（不支持时）"
+        },
+        "message": {
+          "type": "string",
+          "description": "给用户的提示信息（不支持或需要补充信息时）"
+        }
+      }
+    }
+  }
+}

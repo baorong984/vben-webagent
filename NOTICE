@@ -1,0 +1,13 @@
+WebAgent Console
+Copyright (c) 2026 WebAgent Console Contributors
+
+This project is an independent implementation. It draws design inspiration
+for its admin architecture (layout, backend-driven menus, access control,
+request client patterns) from vue-vben-admin (MIT License, Copyright (c)
+2024-present Vben), but contains no source code copied from that project.
+
+The JSON schemas under assets/contracts/ are snapshots of the WebAgent
+unified-stream contracts maintained in the companion webagent-lab project.
+They are bundled so the console is self-describing when the runtime lab is
+not present; when LAB_ROOT is configured the control plane reads the live
+contract files from the lab checkout.

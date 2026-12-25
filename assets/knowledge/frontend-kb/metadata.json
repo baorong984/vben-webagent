@@ -1,0 +1,207 @@
+{
+  "project": "webagent-console",
+  "branch": "main",
+  "version": "0.3.0",
+  "generatedAt": "2026-12-23T18:30:00.000Z",
+  "totalModules": 16,
+  "modules": [
+    {
+      "name": "dashboard",
+      "title": "概览",
+      "description": "概览页面（路由 /dashboard）。展示客户与工单业务指标、工单状态/分类分布、近 7 天工单趋势、最近工单，以及智能助手使用统计与服务状态。",
+      "routePath": "/dashboard",
+      "capabilities": [
+        "查看客户总数、工单总数、进行中工单与工单总金额",
+        "查看工单状态/分类/优先级分布与近 7 天工单趋势",
+        "查看最近工单列表",
+        "查看智能助手使用统计与服务状态"
+      ],
+      "hasWorkflows": true
+    },
+    {
+      "name": "customers",
+      "title": "客户管理",
+      "description": "客户管理页面（路由 /customers）。支持按客户名称、联系电话与所属区域筛选客户，新增、编辑、删除客户，并展示每个客户的关联工单数量。",
+      "routePath": "/customers",
+      "capabilities": [
+        "按客户名称/联系电话关键字与区域筛选客户",
+        "新增客户（名称、区域、联系电话）",
+        "编辑与删除客户（存在关联工单时禁止删除）",
+        "查看客户关联工单数量"
+      ],
+      "hasWorkflows": true
+    },
+    {
+      "name": "tickets",
+      "title": "工单管理",
+      "description": "工单管理页面（路由 /tickets）。支持按关键字、状态、分类、优先级筛选工单，新增、编辑、修改状态与删除工单，展示所属客户、金额与创建日期。",
+      "routePath": "/tickets",
+      "capabilities": [
+        "按关键字/状态/分类/优先级/客户筛选工单",
+        "新建工单（客户、标题、分类、状态、优先级、金额、联系电话、创建日期）",
+        "编辑工单与修改状态",
+        "删除工单"
+      ],
+      "hasWorkflows": true
+    },
+    {
+      "name": "system-users",
+      "title": "用户管理",
+      "description": "用户管理页面（路由 /system/users）。查询平台账号，新增/编辑用户并分配角色与部门，重置密码、启用/禁用与删除非当前登录账号。",
+      "routePath": "/system/users",
+      "capabilities": [
+        "按用户名或姓名检索平台账号",
+        "新增用户并分配角色与部门",
+        "编辑用户信息、重置密码与启用/禁用",
+        "删除非当前登录账号"
+      ],
+      "hasWorkflows": true
+    },
+    {
+      "name": "system-roles",
+      "title": "角色权限",
+      "description": "角色权限页面（路由 /system/roles）。查看角色列表与权限码，新增角色、编辑角色权限与名称、删除未被使用的非内置角色。",
+      "routePath": "/system/roles",
+      "capabilities": [
+        "查看角色列表与权限码",
+        "新增角色并勾选权限",
+        "编辑角色名称与权限",
+        "删除未被用户使用的角色"
+      ],
+      "hasWorkflows": true
+    },
+    {
+      "name": "system-menus",
+      "title": "菜单管理",
+      "description": "菜单管理页面（路由 /system/menus）。以树表查看后端驱动菜单，支持新增、编辑与删除菜单/目录，维护路由路径、组件、权限码与排序。",
+      "routePath": "/system/menus",
+      "capabilities": [
+        "查看后端驱动菜单树",
+        "新增目录或菜单",
+        "编辑菜单标题、路径、组件与权限码",
+        "删除无子级的菜单"
+      ],
+      "hasWorkflows": true
+    },
+    {
+      "name": "system-departments",
+      "title": "部门管理",
+      "description": "部门管理页面（路由 /system/departments）。以树表查看组织部门，支持新增、编辑与删除部门，维护编码、负责人、联系电话、排序与状态。",
+      "routePath": "/system/departments",
+      "capabilities": [
+        "查看部门树与各部门用户数",
+        "新增下级部门",
+        "编辑部门信息与状态",
+        "删除无子部门且无用户的部门"
+      ],
+      "hasWorkflows": true
+    },
+    {
+      "name": "system-dicts",
+      "title": "字典管理",
+      "description": "字典管理页面（路由 /system/dicts）。维护字典类型与字典项，支持按类型查看、新增、编辑与删除字典项。",
+      "routePath": "/system/dicts",
+      "capabilities": [
+        "查看字典类型列表与字典项数量",
+        "新增/编辑/删除字典类型",
+        "查看、新增、编辑与删除字典项"
+      ],
+      "hasWorkflows": true
+    },
+    {
+      "name": "system-logs",
+      "title": "操作日志",
+      "description": "操作日志页面（路由 /system/logs）。查看后台增删改操作的审计日志，支持按关键字、模块与请求方法筛选。",
+      "routePath": "/system/logs",
+      "capabilities": [
+        "按关键字/模块/请求方法筛选操作日志",
+        "查看操作人、模块、动作、路径、状态码、耗时与 IP"
+      ],
+      "hasWorkflows": true
+    },
+    {
+      "name": "assistant-playground",
+      "title": "助手调试台",
+      "description": "助手调试台页面（路由 /assistant）。在线调试 WebAgent 统一流 SSE：配置页面上下文、发送问题、查看工作流选择/问数结果/原始帧时间线、切换历史会话。",
+      "routePath": "/assistant",
+      "capabilities": [
+        "输入自然语言并触发统一流 SSE 调试",
+        "配置 current_path、current_title 与 page_context 快照",
+        "查看工作流选择卡片、data_result 表格/图表双视图与原始 SSE 帧时间线",
+        "新建对话、切换历史会话、停止生成"
+      ],
+      "hasWorkflows": true
+    },
+    {
+      "name": "conversation-records",
+      "title": "会话与记录",
+      "description": "会话与记录页面（路由 /conversations）。管理当前账号的历史会话、问答记录与问数审计，支持查看消息、删除会话与筛选记录。",
+      "routePath": "/conversations",
+      "capabilities": [
+        "按标题关键字检索会话并查看会话消息",
+        "查看问答记录详情与问数审计 SQL",
+        "删除单个会话或批量删除会话"
+      ],
+      "hasWorkflows": true
+    },
+    {
+      "name": "knowledge-base",
+      "title": "知识库",
+      "description": "知识库页面（路由 /kb）。总览前端工作流 KB 与后端数据库 KB 的元数据、校验状态、模块详情与表结构。",
+      "routePath": "/kb",
+      "capabilities": [
+        "查看双知识库版本、生成时间与校验结果",
+        "查看前端模块的能力、动作与工作流清单",
+        "查看后端模块接口、权限码与表字段结构"
+      ],
+      "hasWorkflows": true
+    },
+    {
+      "name": "workflow-management",
+      "title": "工作流管理",
+      "description": "工作流管理页面（路由 /workflows）。只读浏览前端工作流 KB：模块分组、统计图、CRUD 筛选、步骤与参数 schema 详情。",
+      "routePath": "/workflows",
+      "capabilities": [
+        "按模块、CRUD 类型与关键字筛选工作流",
+        "查看各模块工作流数量与 CRUD 分布统计图",
+        "查看工作流步骤时间线与 params_schema"
+      ],
+      "hasWorkflows": true
+    },
+    {
+      "name": "tools-contracts",
+      "title": "工具与契约",
+      "description": "工具与契约页面（路由 /tools）。浏览 data_tool_catalog 工具目录与统一流契约文档。",
+      "routePath": "/tools",
+      "capabilities": [
+        "查看工具目录中每个工具的入参 Schema、输出指标与错误码",
+        "查看统一流契约版本与帧定义并展开原始 JSON"
+      ],
+      "hasWorkflows": true
+    },
+    {
+      "name": "model-profiles",
+      "title": "模型与转发",
+      "description": "模型与转发页面（路由 /models）。登记模型档位（API Key 只写不读）、切换启用档位并探测转发器健康状态。",
+      "routePath": "/models",
+      "capabilities": [
+        "新增、编辑、删除模型档位登记",
+        "启用指定模型档位",
+        "探测模型转发器 /healthz 可达性与当前模型"
+      ],
+      "hasWorkflows": true
+    },
+    {
+      "name": "evaluations-traces",
+      "title": "评测与追踪",
+      "description": "评测与追踪页面（路由 /evals）。浏览 lab 的离线评测结果、评测测试文件与运行 Trace 记录。",
+      "routePath": "/evals",
+      "capabilities": [
+        "浏览评测结果文件列表与指标摘要",
+        "展开查看评测结果原始 JSON",
+        "浏览并展开运行 Trace 的逐条事件"
+      ],
+      "hasWorkflows": true
+    }
+  ]
+}

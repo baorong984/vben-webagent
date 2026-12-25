@@ -1,0 +1,38 @@
+{
+  "generatedBy": "scripts/kb/generate_all.py",
+  "version": "0.3.0",
+  "generatedAt": "2026-12-23T18:30:00.000Z",
+  "items": [
+    {
+      "id": "customers__query",
+      "label": "筛选客户",
+      "question": "筛选客户",
+      "permission": "biz:customer:view"
+    },
+    {
+      "id": "tickets__query",
+      "label": "筛选工单",
+      "question": "筛选工单",
+      "permission": "biz:ticket:view"
+    },
+    {
+      "id": "tickets__create",
+      "label": "新建工单",
+      "question": "新建工单",
+      "permission": "biz:ticket:view"
+    },
+    {
+      "id": "demo-query",
+      "label": "演示问数（离线探测）",
+      "question": "演示问数",
+      "permission": "assistant:view",
+      "demoOnly": true
+    },
+    {
+      "id": "ticket-status-stats",
+      "label": "统计各状态工单数量",
+      "question": "查一下各状态工单数量，并按状态画柱状图",
+      "permission": "assistant:view"
+    }
+  ]
+}

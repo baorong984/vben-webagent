@@ -1,0 +1,701 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "assistant-stream.core.json",
+  "title": "智能助手统一流契约（骨架通用核心）",
+  "version": "1.4.0-core",
+  "description": "骨架通用核心：仅保留 question / history / context 入参与通用帧（status / delta / workflow / data_query / error / done / ui_action）。应用专属入参与工具帧由 apps/<app>/contract/assistant-stream.schema.json 覆盖提供。",
+  "$defs": {
+    "request": {
+      "type": "object",
+      "required": [
+        "question"
+      ],
+      "additionalProperties": false,
+      "description": "lab 端点入参。顶层仅 question / history / context 三字段；history 是唯一历史字段（context.history 不合法，传了即 422）。会话归属由调用方持有，本契约不含 conversation_id。",
+      "properties": {
+        "question": {
+          "type": "string",
+          "minLength": 1,
+          "description": "本轮用户自然语言提问（必填）"
+        },
+        "history": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "$ref": "#/$defs/history_item"
+          },
+          "description": "最近对话轮次（时间升序，不含本轮提问）；缺省 = 空历史。调用方按最近 10 轮 status='ok' 组装，单条截断 2000 runes"
+        },
+        "context": {
+          "$ref": "#/$defs/context",
+          "description": "页面上下文（可选）；authorized_paths 由调用方强制覆写注入，前端传值被忽略"
+        }
+      }
+    },
+    "context": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "严格 4 字段；不含 history（历史只走顶层 history）。",
+      "properties": {
+        "current_path": {
+          "type": "string",
+          "description": "当前路由路径"
+        },
+        "current_title": {
+          "type": "string",
+          "description": "当前页面标题"
+        },
+        "page_context": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object"
+          },
+          "description": "已挂载页面提供的状态快照，键为模块标识，值为该模块的只读快照对象；只传语义值，禁内部 ID 值"
+        },
+        "authorized_paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "当前账号已授权的菜单路由，由调用方强制覆写注入（空集必须序列化为 []，不得省略）；lab 侧空集走 strict_empty 严格过滤"
+        }
+      }
+    },
+    "history_item": {
+      "type": "object",
+      "required": [
+        "role",
+        "content"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": [
+            "user",
+            "assistant"
+          ]
+        },
+        "content": {
+          "type": "string",
+          "maxLength": 2000
+        }
+      }
+    },
+    "history_text_prefix": {
+      "type": "string",
+      "enum": [
+        "[WORKFLOW_SELECTED]",
+        "[WORKFLOW_NEEDS_INPUT]",
+        "[WORKFLOW_REJECTED]",
+        "[DATA_QUERY_EXECUTED]"
+      ],
+      "description": "history_text 前缀定值 4 种（与 history_text.pattern 的 alternation 必须逐字一致）。"
+    },
+    "history_text": {
+      "type": "string",
+      "pattern": "^\\[(WORKFLOW_SELECTED|WORKFLOW_NEEDS_INPUT|WORKFLOW_REJECTED|DATA_QUERY_EXECUTED)\\]",
+      "description": "lab 侧产出的历史留痕文本，只出现在 lab→Go 帧（workflow / data_query / ui_action），由调用方旁路落库，永不透传前端。"
+    },
+    "selection": {
+      "$ref": "workflow-match.schema.json#/$defs/response",
+      "description": "工作流选择结果，单一事实源 = workflow-match.schema.json#/$defs/response（只读引用，不抄录）"
+    },
+    "column": {
+      "type": "object",
+      "required": [
+        "name",
+        "label"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "description": "列名（SQL SELECT 别名 / 返回列名）"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "description": "中文列标题，前端卡片表头直接使用"
+        }
+      }
+    },
+    "chart_series_item": {
+      "type": "object",
+      "required": [
+        "key",
+        "label"
+      ],
+      "additionalProperties": false,
+      "description": "图表系列定义：key 精确绑定 columns[].name，前端从完整 rows 按 key 取数绘制，模型不手抄数值",
+      "properties": {
+        "key": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "description": "系列数值列名，必须精确存在于 columns[].name"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "description": "干净中文图例名（非空且系列间互不重复）"
+        },
+        "y_axis_index": {
+          "type": "integer",
+          "enum": [
+            0,
+            1
+          ],
+          "description": "所属 Y 轴（可选，缺省 0）；dual_axis 时系列必须覆盖 0 与 1 两轴"
+        }
+      }
+    },
+    "chart_spec": {
+      "type": "object",
+      "required": [
+        "chart_type",
+        "title",
+        "series",
+        "default_view"
+      ],
+      "additionalProperties": false,
+      "description": "声明式图表规格（全字段 snake_case）：由 lab /v1/data/visualize 基于脱敏样本动态合成，Go 零信任复核列键后随 data_result 下发；不适合画图时为 null（前端仅展示表格）。category_key 除单行多指标饼图外必填",
+      "properties": {
+        "chart_type": {
+          "type": "string",
+          "enum": [
+            "bar",
+            "stacked_bar",
+            "horizontal_bar",
+            "line",
+            "pie",
+            "dual_axis"
+          ],
+          "description": "6 种标准图型：分组柱状 / 堆叠柱状 / 水平排行条形 / 趋势折线 / 环形占比（多行单指标或单行多指标）/ 左柱右线双轴"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "description": "图表标题（中文）"
+        },
+        "category_key": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "description": "类目轴列名（单行多指标饼图可省略；其余图型必填且须属于 columns[].name）"
+        },
+        "series": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/chart_series_item"
+          },
+          "description": "数值系列列表"
+        },
+        "y_axis_units": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "各 Y 轴单位（可选；dual_axis 形如 [\"张\", \"%\"]）"
+        },
+        "default_view": {
+          "type": "string",
+          "enum": [
+            "chart",
+            "table"
+          ],
+          "description": "卡片初始激活视图"
+        }
+      }
+    },
+    "frame_meta": {
+      "type": "object",
+      "required": [
+        "event",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "Go 首包（仅 Go→前端）：会话 id 先行下发，前端据此绑定本轮气泡",
+      "properties": {
+        "event": {
+          "const": "meta"
+        },
+        "data": {
+          "type": "object",
+          "required": [
+            "conversation_id"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "conversation_id": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "llm_conversation.id（int64 自增主键）；0 表示无会话，assistant 链路恒 ≥ 1"
+            }
+          }
+        }
+      }
+    },
+    "frame_status": {
+      "type": "object",
+      "required": [
+        "event",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "处理阶段提示（双向）：前端据此建「正在分析」占位气泡，后续 delta 原地覆写同一气泡",
+      "properties": {
+        "event": {
+          "const": "status"
+        },
+        "data": {
+          "type": "object",
+          "required": [
+            "message"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "message": {
+              "type": "string",
+              "minLength": 1,
+              "description": "面向用户的阶段文案"
+            },
+            "stage": {
+              "type": "string",
+              "description": "机器可读阶段标识（可选）"
+            }
+          }
+        }
+      }
+    },
+    "frame_delta": {
+      "type": "object",
+      "required": [
+        "event",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "流式文本增量（双向）：前端把 content 追加/覆写进当前气泡",
+      "properties": {
+        "event": {
+          "const": "delta"
+        },
+        "data": {
+          "type": "object",
+          "required": [
+            "content"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "content": {
+              "type": "string",
+              "description": "本帧文本增量（允许空串，容忍上游空 delta）"
+            }
+          }
+        }
+      }
+    },
+    "frame_workflow_lab": {
+      "type": "object",
+      "required": [
+        "event",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "lab→Go 的工作流帧：selection 供调用方转发，history_text 供调用方旁路落库（不透传前端）",
+      "properties": {
+        "event": {
+          "const": "workflow"
+        },
+        "data": {
+          "type": "object",
+          "required": [
+            "selection",
+            "history_text"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "selection": {
+              "$ref": "#/$defs/selection"
+            },
+            "history_text": {
+              "$ref": "#/$defs/history_text"
+            }
+          }
+        }
+      }
+    },
+    "frame_workflow_client": {
+      "type": "object",
+      "required": [
+        "event",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "Go→前端的工作流帧：data 即纯 selection 对象，history_text 结构上不可能出现",
+      "properties": {
+        "event": {
+          "const": "workflow"
+        },
+        "data": {
+          "$ref": "#/$defs/selection"
+        }
+      }
+    },
+    "frame_data_query": {
+      "type": "object",
+      "required": [
+        "event",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "lab→Go 的问数草案帧：调用方就地完成白名单 / 守卫 / permission scope 定界 / 只读执行，永不透传前端。display_mode（可选，缺省语义 = table）声明展示形态：text 由 Go 转既有 delta 帧刷出自然语言回答，table 走既有 data_result 卡片，chart= 可视化意图，Go 执行后调 /v1/data/visualize 合成 chart_spec 与 summary 再刷 data_result",
+      "properties": {
+        "event": {
+          "const": "data_query"
+        },
+        "data": {
+          "type": "object",
+          "required": [
+            "sql_draft",
+            "tables",
+            "columns",
+            "title",
+            "history_text"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "sql_draft": {
+              "type": "string",
+              "minLength": 1,
+              "description": "lab 产出的只读 SELECT 草案原文；调用方不信任，须独立复校后再执行"
+            },
+            "tables": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+              },
+              "description": "草案引用的真实业务表名（不含 CTE 名），供调用方表级白名单与禁表校验"
+            },
+            "columns": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/column"
+              },
+              "description": "返回列定义；调用方执行后须校验实际返回列名与 columns[].name 一致"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "description": "问数结果标题（中文）"
+            },
+            "display_mode": {
+              "type": "string",
+              "enum": [
+                "text",
+                "table",
+                "chart"
+              ],
+              "description": "展示模式（可选，缺省语义 = table，仅 lab→Go 方向）：text = 自然问答型，Go 转既有 delta 帧刷出；table = 统计/明细/报表/导出/判断核验型，走既有 data_result 卡片；chart = 可视化/对比分布/趋势语义，Go 执行后走 /v1/data/visualize 合成图表与解读"
+            },
+            "history_text": {
+              "$ref": "#/$defs/history_text"
+            }
+          }
+        }
+      }
+    },
+    "frame_data_result": {
+      "type": "object",
+      "required": [
+        "event",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "Go→前端的结果帧（Wave 2）：调用方执行后刷出，前端在当前气泡内置 type='data_table' 并复用现有统计卡渲染； 起可携 summary 与 chart_spec（图+表+解读双形态）",
+      "properties": {
+        "event": {
+          "const": "data_result"
+        },
+        "data": {
+          "type": "object",
+          "required": [
+            "title",
+            "columns",
+            "rows",
+            "total",
+            "truncated"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "description": "结果标题，与 data_query.title 同源"
+            },
+            "columns": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/column"
+              },
+              "description": "结果列定义；前端卡片表头取 label"
+            },
+            "rows": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": [
+                    "string",
+                    "number"
+                  ]
+                }
+              },
+              "description": "与 columns 对齐的单元格矩阵；单元格只允许 string / number——SQL NULL 必须由调用方归一化为空字符串后再刷出"
+            },
+            "total": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "本次返回行数（不做二次 COUNT，是否触顶由 truncated 告知）"
+            },
+            "truncated": {
+              "type": "boolean",
+              "description": "是否因 LIMIT 截断"
+            },
+            "summary": {
+              "type": "string",
+              "description": "接地数据解读（可选）：lab /v1/data/visualize 基于脱敏样本合成的 1~2 句结论，前端渲染摘要条"
+            },
+            "chart_spec": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/chart_spec"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "声明式图表规格（可选）：null = 纯表格展示（前端隐藏图表切换器）；Go 须零信任复核列键后下发，visualize 失败 fail-safe 置 null"
+            }
+          }
+        }
+      }
+    },
+    "frame_error": {
+      "type": "object",
+      "required": [
+        "event",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "错误帧（双向）：只给友好提示与机器可读 code，禁止泄露底层 SQL 或库表报错细节",
+      "properties": {
+        "event": {
+          "const": "error"
+        },
+        "data": {
+          "type": "object",
+          "required": [
+            "code",
+            "message"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "type": "string",
+              "minLength": 1,
+              "description": "机器可读错误码（如 not_implemented）"
+            },
+            "message": {
+              "type": "string",
+              "description": "面向用户的友好提示"
+            }
+          }
+        }
+      }
+    },
+    "frame_done": {
+      "type": "object",
+      "required": [
+        "event",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "流结束帧（双向）：data 定值空对象；调用方须先完成同步落库再刷末帧",
+      "properties": {
+        "event": {
+          "const": "done"
+        },
+        "data": {
+          "type": "object",
+          "maxProperties": 0
+        }
+      }
+    },
+    "frame_ui_action": {
+      "type": "object",
+      "required": [
+        "event",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "对话式卡片动作帧（第 9 种事件）：history 含 [DATA_QUERY_EXECUTED] 且本轮为指向助手结果卡片的导出指令（export_card）或纯视图/图型切换指令（switch_view，不改数据筛选条件）时，lab 零模型直出；不抢占业务页面自身导出工作流。history_text 仅 lab→Go 方向携带（[WORKFLOW_SELECTED] 前缀供旁路落库），Go→前端剥离",
+      "properties": {
+        "event": {
+          "const": "ui_action"
+        },
+        "data": {
+          "type": "object",
+          "required": [
+            "action"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "export_card",
+                "switch_view"
+              ],
+              "description": "卡片动作类型：导出最近结果卡片 / 原地切换最近卡片视图或图型（零 SQL）"
+            },
+            "format": {
+              "type": "string",
+              "enum": [
+                "card_png",
+                "chart_png",
+                "pdf",
+                "xlsx",
+                "csv"
+              ],
+              "description": "导出格式（export_card 时给出）：卡片长图 / 纯图表高清图 / 图文报告 / Excel 工作簿 / CSV 数据"
+            },
+            "view": {
+              "type": "string",
+              "enum": [
+                "chart",
+                "table"
+              ],
+              "description": "目标视图（switch_view 时给出）"
+            },
+            "chart_type": {
+              "type": "string",
+              "enum": [
+                "bar",
+                "stacked_bar",
+                "horizontal_bar",
+                "line",
+                "pie",
+                "dual_axis"
+              ],
+              "description": "目标图型（switch_view 切图时可选给出；缺省 = 仅切视图不改图型）"
+            },
+            "message": {
+              "type": "string",
+              "description": "面向用户的动作文案（可选）"
+            },
+            "history_text": {
+              "$ref": "#/$defs/history_text"
+            }
+          }
+        }
+      }
+    },
+    "lab_frame": {
+      "description": "lab→Go 方向允许的帧：status / delta / workflow（含 history_text）/ data_query / ui_action（含 history_text）/ error / done",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/frame_status"
+        },
+        {
+          "$ref": "#/$defs/frame_delta"
+        },
+        {
+          "$ref": "#/$defs/frame_workflow_lab"
+        },
+        {
+          "$ref": "#/$defs/frame_data_query"
+        },
+        {
+          "$ref": "#/$defs/frame_ui_action"
+        },
+        {
+          "$ref": "#/$defs/frame_error"
+        },
+        {
+          "$ref": "#/$defs/frame_done"
+        }
+      ]
+    },
+    "client_frame": {
+      "description": "Go→前端方向允许的帧：meta / status / delta / workflow（纯 selection）/ data_result / ui_action（剥离 history_text）/ error / done",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/frame_meta"
+        },
+        {
+          "$ref": "#/$defs/frame_status"
+        },
+        {
+          "$ref": "#/$defs/frame_delta"
+        },
+        {
+          "$ref": "#/$defs/frame_workflow_client"
+        },
+        {
+          "$ref": "#/$defs/frame_data_result"
+        },
+        {
+          "$ref": "#/$defs/frame_ui_action"
+        },
+        {
+          "$ref": "#/$defs/frame_error"
+        },
+        {
+          "$ref": "#/$defs/frame_done"
+        }
+      ]
+    },
+    "sse_frame": {
+      "description": "事件名定值 12 种的全集（两个方向的并集），仅用于事件名层面的对拍",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/frame_meta"
+        },
+        {
+          "$ref": "#/$defs/frame_status"
+        },
+        {
+          "$ref": "#/$defs/frame_delta"
+        },
+        {
+          "$ref": "#/$defs/frame_workflow_lab"
+        },
+        {
+          "$ref": "#/$defs/frame_workflow_client"
+        },
+        {
+          "$ref": "#/$defs/frame_data_query"
+        },
+        {
+          "$ref": "#/$defs/frame_data_result"
+        },
+        {
+          "$ref": "#/$defs/frame_ui_action"
+        },
+        {
+          "$ref": "#/$defs/frame_error"
+        },
+        {
+          "$ref": "#/$defs/frame_done"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,134 @@
+{
+  "dialect": "mysql",
+  "description": "演示业务库（webagent_demo）的结构化事实源：generate_all.py 据此生成 MySQL DDL、种子 SQL 与后端 KB 模块。",
+  "tables": [
+    {
+      "name": "demo_customers",
+      "comment": "演示客户维度表",
+      "primary_key": [
+        "id"
+      ],
+      "indexes": [],
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGINT",
+          "nullable": false,
+          "auto_increment": true,
+          "default": null,
+          "comment": "客户ID"
+        },
+        {
+          "name": "name",
+          "type": "VARCHAR(64)",
+          "nullable": false,
+          "default": null,
+          "comment": "客户名称"
+        },
+        {
+          "name": "region",
+          "type": "VARCHAR(32)",
+          "nullable": false,
+          "default": null,
+          "comment": "所属区域：华东 / 华北 / 华南 / 西南"
+        },
+        {
+          "name": "contact_phone",
+          "type": "VARCHAR(32)",
+          "nullable": true,
+          "default": null,
+          "comment": "联系电话",
+          "mask": true
+        }
+      ]
+    },
+    {
+      "name": "demo_tickets",
+      "comment": "演示工单事实表",
+      "primary_key": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "idx_demo_tickets_customer",
+          "columns": [
+            "customer_id"
+          ]
+        },
+        {
+          "name": "idx_demo_tickets_status",
+          "columns": [
+            "status"
+          ]
+        }
+      ],
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGINT",
+          "nullable": false,
+          "auto_increment": true,
+          "default": null,
+          "comment": "工单ID"
+        },
+        {
+          "name": "customer_id",
+          "type": "BIGINT",
+          "nullable": false,
+          "default": null,
+          "comment": "所属客户ID（关联 demo_customers.id）"
+        },
+        {
+          "name": "title",
+          "type": "VARCHAR(128)",
+          "nullable": false,
+          "default": null,
+          "comment": "工单标题"
+        },
+        {
+          "name": "category",
+          "type": "VARCHAR(32)",
+          "nullable": false,
+          "default": null,
+          "comment": "工单分类：巡检 / 维修 / 咨询"
+        },
+        {
+          "name": "status",
+          "type": "VARCHAR(16)",
+          "nullable": false,
+          "default": null,
+          "comment": "工单状态：open / processing / resolved / closed"
+        },
+        {
+          "name": "priority",
+          "type": "VARCHAR(16)",
+          "nullable": false,
+          "default": null,
+          "comment": "优先级：low / medium / high"
+        },
+        {
+          "name": "amount",
+          "type": "DECIMAL(12,2)",
+          "nullable": false,
+          "default": null,
+          "comment": "工单金额（元）"
+        },
+        {
+          "name": "contact_phone",
+          "type": "VARCHAR(32)",
+          "nullable": true,
+          "default": null,
+          "comment": "联系人电话",
+          "mask": true
+        },
+        {
+          "name": "created_date",
+          "type": "DATE",
+          "nullable": false,
+          "default": null,
+          "comment": "创建日期"
+        }
+      ]
+    }
+  ]
+}

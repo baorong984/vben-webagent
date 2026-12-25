@@ -1,0 +1,14 @@
+{
+  "generatedBy": "scripts/kb/generate_all.py",
+  "version": "0.3.0",
+  "generatedAt": "2026-12-23T18:30:00.000Z",
+  "dataQuery": {
+    "allowedTables": [
+      "demo_tickets",
+      "demo_customers"
+    ],
+    "maskColumns": [
+      "contact_phone"
+    ]
+  }
+}

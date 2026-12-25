@@ -1,0 +1,429 @@
+{
+  "generatedBy": "scripts/kb/generate_all.py",
+  "version": "0.3.0",
+  "generatedAt": "2026-12-23T18:30:00.000Z",
+  "tables": [
+    {
+      "name": "demo_customers",
+      "primaryKey": [
+        "id"
+      ],
+      "columns": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "notNull": true
+        },
+        {
+          "name": "name",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "region",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "contact_phone",
+          "type": "TEXT",
+          "notNull": false
+        }
+      ]
+    },
+    {
+      "name": "demo_tickets",
+      "primaryKey": [
+        "id"
+      ],
+      "columns": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "notNull": true
+        },
+        {
+          "name": "customer_id",
+          "type": "INTEGER",
+          "notNull": true
+        },
+        {
+          "name": "title",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "category",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "status",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "priority",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "amount",
+          "type": "REAL",
+          "notNull": true
+        },
+        {
+          "name": "contact_phone",
+          "type": "TEXT",
+          "notNull": false
+        },
+        {
+          "name": "created_date",
+          "type": "TEXT",
+          "notNull": true
+        }
+      ]
+    }
+  ],
+  "rows": {
+    "demo_customers": [
+      {
+        "id": 1,
+        "name": "星河巡检服务有限公司",
+        "region": "华东",
+        "contact_phone": "13800138001"
+      },
+      {
+        "id": 2,
+        "name": "远山能源运维中心",
+        "region": "华北",
+        "contact_phone": "13900139002"
+      },
+      {
+        "id": 3,
+        "name": "南岭电力工程公司",
+        "region": "华南",
+        "contact_phone": "13700137003"
+      },
+      {
+        "id": 4,
+        "name": "蜀道基础设施运维",
+        "region": "西南",
+        "contact_phone": "13600136004"
+      },
+      {
+        "id": 5,
+        "name": "江海智能检测站",
+        "region": "华东",
+        "contact_phone": "13500135005"
+      },
+      {
+        "id": 6,
+        "name": "北原风电服务部",
+        "region": "华北",
+        "contact_phone": "13400134006"
+      },
+      {
+        "id": 7,
+        "name": "岭南轨道巡检队",
+        "region": "华南",
+        "contact_phone": "13300133007"
+      },
+      {
+        "id": 8,
+        "name": "云岭无人机作业中心",
+        "region": "西南",
+        "contact_phone": "13200132008"
+      }
+    ],
+    "demo_tickets": [
+      {
+        "id": 1,
+        "customer_id": 1,
+        "title": "日常线路巡检（01号）",
+        "category": "巡检",
+        "status": "open",
+        "priority": "low",
+        "amount": 800,
+        "contact_phone": "13810000000",
+        "created_date": "2026-11-30"
+      },
+      {
+        "id": 2,
+        "customer_id": 2,
+        "title": "设备例行维护（02号）",
+        "category": "维修",
+        "status": "processing",
+        "priority": "low",
+        "amount": 1175,
+        "contact_phone": "13810000137",
+        "created_date": "2026-12-01"
+      },
+      {
+        "id": 3,
+        "customer_id": 3,
+        "title": "工单进度咨询（03号）",
+        "category": "咨询",
+        "status": "resolved",
+        "priority": "medium",
+        "amount": 1550,
+        "contact_phone": "13810000274",
+        "created_date": "2026-12-02"
+      },
+      {
+        "id": 4,
+        "customer_id": 4,
+        "title": "通道隐患排查（04号）",
+        "category": "巡检",
+        "status": "closed",
+        "priority": "medium",
+        "amount": 1925,
+        "contact_phone": "13810000411",
+        "created_date": "2026-12-03"
+      },
+      {
+        "id": 5,
+        "customer_id": 5,
+        "title": "塔基状态复核（05号）",
+        "category": "维修",
+        "status": "open",
+        "priority": "high",
+        "amount": 2300,
+        "contact_phone": "13810000548",
+        "created_date": "2026-12-04"
+      },
+      {
+        "id": 6,
+        "customer_id": 6,
+        "title": "缺陷整改跟踪（06号）",
+        "category": "咨询",
+        "status": "processing",
+        "priority": "high",
+        "amount": 2675,
+        "contact_phone": "13810000685",
+        "created_date": "2026-12-05"
+      },
+      {
+        "id": 7,
+        "customer_id": 7,
+        "title": "数据回传核对（07号）",
+        "category": "巡检",
+        "status": "resolved",
+        "priority": "low",
+        "amount": 3050,
+        "contact_phone": "13810000822",
+        "created_date": "2026-12-06"
+      },
+      {
+        "id": 8,
+        "customer_id": 8,
+        "title": "任务排期确认（08号）",
+        "category": "维修",
+        "status": "closed",
+        "priority": "low",
+        "amount": 3425,
+        "contact_phone": "13810000959",
+        "created_date": "2026-12-07"
+      },
+      {
+        "id": 9,
+        "customer_id": 1,
+        "title": "日常线路巡检（09号）",
+        "category": "咨询",
+        "status": "open",
+        "priority": "medium",
+        "amount": 3800,
+        "contact_phone": "13810001096",
+        "created_date": "2026-12-08"
+      },
+      {
+        "id": 10,
+        "customer_id": 2,
+        "title": "设备例行维护（10号）",
+        "category": "巡检",
+        "status": "processing",
+        "priority": "medium",
+        "amount": 4175,
+        "contact_phone": "13810001233",
+        "created_date": "2026-12-09"
+      },
+      {
+        "id": 11,
+        "customer_id": 3,
+        "title": "工单进度咨询（11号）",
+        "category": "维修",
+        "status": "resolved",
+        "priority": "high",
+        "amount": 4550,
+        "contact_phone": "13810001370",
+        "created_date": "2026-12-10"
+      },
+      {
+        "id": 12,
+        "customer_id": 4,
+        "title": "通道隐患排查（12号）",
+        "category": "咨询",
+        "status": "closed",
+        "priority": "high",
+        "amount": 4925,
+        "contact_phone": "13810001507",
+        "created_date": "2026-12-11"
+      },
+      {
+        "id": 13,
+        "customer_id": 5,
+        "title": "塔基状态复核（13号）",
+        "category": "巡检",
+        "status": "open",
+        "priority": "low",
+        "amount": 5300,
+        "contact_phone": "13810001644",
+        "created_date": "2026-12-12"
+      },
+      {
+        "id": 14,
+        "customer_id": 6,
+        "title": "缺陷整改跟踪（14号）",
+        "category": "维修",
+        "status": "processing",
+        "priority": "low",
+        "amount": 5675,
+        "contact_phone": "13810001781",
+        "created_date": "2026-12-13"
+      },
+      {
+        "id": 15,
+        "customer_id": 7,
+        "title": "数据回传核对（15号）",
+        "category": "咨询",
+        "status": "resolved",
+        "priority": "medium",
+        "amount": 6050,
+        "contact_phone": "13810001918",
+        "created_date": "2026-12-14"
+      },
+      {
+        "id": 16,
+        "customer_id": 8,
+        "title": "任务排期确认（16号）",
+        "category": "巡检",
+        "status": "closed",
+        "priority": "medium",
+        "amount": 6425,
+        "contact_phone": "13810002055",
+        "created_date": "2026-12-15"
+      },
+      {
+        "id": 17,
+        "customer_id": 1,
+        "title": "日常线路巡检（17号）",
+        "category": "维修",
+        "status": "open",
+        "priority": "high",
+        "amount": 6800,
+        "contact_phone": "13810002192",
+        "created_date": "2026-12-16"
+      },
+      {
+        "id": 18,
+        "customer_id": 2,
+        "title": "设备例行维护（18号）",
+        "category": "咨询",
+        "status": "processing",
+        "priority": "high",
+        "amount": 7175,
+        "contact_phone": "13810002329",
+        "created_date": "2026-12-17"
+      },
+      {
+        "id": 19,
+        "customer_id": 3,
+        "title": "工单进度咨询（19号）",
+        "category": "巡检",
+        "status": "resolved",
+        "priority": "low",
+        "amount": 7550,
+        "contact_phone": "13810002466",
+        "created_date": "2026-12-18"
+      },
+      {
+        "id": 20,
+        "customer_id": 4,
+        "title": "通道隐患排查（20号）",
+        "category": "维修",
+        "status": "closed",
+        "priority": "low",
+        "amount": 7925,
+        "contact_phone": "13810002603",
+        "created_date": "2026-12-19"
+      },
+      {
+        "id": 21,
+        "customer_id": 5,
+        "title": "塔基状态复核（21号）",
+        "category": "咨询",
+        "status": "open",
+        "priority": "medium",
+        "amount": 8300,
+        "contact_phone": "13810002740",
+        "created_date": "2026-12-20"
+      },
+      {
+        "id": 22,
+        "customer_id": 6,
+        "title": "缺陷整改跟踪（22号）",
+        "category": "巡检",
+        "status": "processing",
+        "priority": "medium",
+        "amount": 8675,
+        "contact_phone": "13810002877",
+        "created_date": "2026-12-21"
+      },
+      {
+        "id": 23,
+        "customer_id": 7,
+        "title": "数据回传核对（23号）",
+        "category": "维修",
+        "status": "resolved",
+        "priority": "high",
+        "amount": 9050,
+        "contact_phone": "13810003014",
+        "created_date": "2026-12-22"
+      },
+      {
+        "id": 24,
+        "customer_id": 8,
+        "title": "任务排期确认（24号）",
+        "category": "咨询",
+        "status": "closed",
+        "priority": "high",
+        "amount": 825,
+        "contact_phone": "13810003151",
+        "created_date": "2026-12-23"
+      }
+    ]
+  },
+  "demoQuery": {
+    "question": "演示问数",
+    "sql": "SELECT status, COUNT(*) AS ticket_count, SUM(amount) AS total_amount FROM demo_tickets GROUP BY status ORDER BY ticket_count DESC, status ASC",
+    "tables": [
+      "demo_tickets"
+    ],
+    "columns": [
+      {
+        "name": "status",
+        "label": "状态"
+      },
+      {
+        "name": "ticket_count",
+        "label": "工单数"
+      },
+      {
+        "name": "total_amount",
+        "label": "金额合计"
+      }
+    ],
+    "title": "演示工单状态统计",
+    "displayMode": "table"
+  }
+}

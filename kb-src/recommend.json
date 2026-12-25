@@ -1,0 +1,17 @@
+{
+  "items": [
+    {
+      "id": "demo-query",
+      "label": "演示问数（离线探测）",
+      "question": "演示问数",
+      "permission": "assistant:view",
+      "demoOnly": true
+    },
+    {
+      "id": "ticket-status-stats",
+      "label": "统计各状态工单数量",
+      "question": "查一下各状态工单数量，并按状态画柱状图",
+      "permission": "assistant:view"
+    }
+  ]
+}

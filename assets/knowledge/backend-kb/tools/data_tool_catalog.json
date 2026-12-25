@@ -1,0 +1,44 @@
+{
+  "catalog_version": "1.0.0",
+  "kind": "data_tool_catalog",
+  "description": "演示工具目录：声明可由运行时规划、由网关零信任复核并执行的只读数据工具。",
+  "handle_policy": "session_binding",
+  "stages": ["P1", "P2"],
+  "exposure_classes": ["metric", "geometry_wgs84", "server_only"],
+  "tools": [
+    {
+      "name": "demo_ticket_summary",
+      "title": "演示工单概览",
+      "description": "按状态汇总演示工单的数量与金额，仅返回标量指标，不做任何写操作。",
+      "stage": "P1",
+      "access": "read",
+      "requires_confirm": false,
+      "result_frame": "tool_result",
+      "parameters": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "可选：只统计指定状态（open / processing / resolved / closed）",
+            "enum": ["open", "processing", "resolved", "closed"]
+          }
+        }
+      },
+      "outputs": [
+        { "name": "ticket_count", "type": "integer", "unit": "个", "exposure": "metric", "description": "工单总数" },
+        { "name": "total_amount", "type": "number", "unit": "元", "exposure": "metric", "description": "工单金额合计" }
+      ],
+      "error_codes": [
+        { "code": "DATA_SOURCE_UNAVAILABLE", "retryable": true, "description": "演示数据源暂不可用" }
+      ],
+      "example_tool_call": {
+        "tool": "demo_ticket_summary",
+        "handle": "demo-handle",
+        "args": {},
+        "requires_confirm": false
+      }
+    }
+  ]
+}
