@@ -71,7 +71,7 @@ MIT License · Copyright (c) 2026 WebAgent Console Contributors，见 [LICENSE](
 | 智操 | 助手对话框 | 新增/修改/删除客户、工单、用户、角色、部门、字典等；先出「待确认」卡片，确认后才执行，支持取消/中止/权限拦截 |
 | 智问 | 助手对话框 | 结合当前页面上下文问答；`data_query` 结果在面板内出图表/表格卡片，支持切换视图与导出指令 |
 
-**后台业务（主轴，vben 式后台功能）**
+**后台业务（主轴，通用后台功能）**
 
 | 菜单 | 路由 | 能力 |
 | --- | --- | --- |
@@ -94,7 +94,7 @@ MIT License · Copyright (c) 2026 WebAgent Console Contributors，见 [LICENSE](
 | 工作流管理 | `/workflows` | 前端工作流 KB 只读浏览：模块分组、统计图、筛选、步骤、`params_schema` 与写工作流权限码 |
 | 工具与契约 | `/tools` | 工具详情；4 份契约文档（优先 `LAB_ROOT/contract`，否则内置快照） |
 | 模型与转发 | `/models` | 模型档位登记（API Key 只写不读）、启用切换、转发器 `/healthz` 探活 |
-| 评测与追踪 | `/evals` | `evals/results/*.json` 结果对比、`logs/runs/*.jsonl` Trace 浏览器（需配置 `LAB_ROOT`） |
+| 评测与追踪 | `/evals` | 接入外部 `LAB_ROOT` 后浏览其 `evals/results/*.json` 结果对比与 `logs/runs/*.jsonl` Trace；本仓库与 webagent-lab 均不内置评测资产 |
 | 助手调试台 | `/assistant` | 统一流在线调试、SSE 帧可视化、原始帧时间线、上下文构造、历史会话（`assistant:debug`，管理员） |
 
 按钮级权限通过 `v-permission` 与网关服务端二次校验共同保证；`/admin-api/*` 反代同样要求有效 JWT。
@@ -146,7 +146,7 @@ control/.venv/bin/pip install -r control/requirements-dev.txt
 ```bash
 cp .env.full.example .env.full
 # 编辑 .env.full：设置 JWT_SECRET、AGENT_API_KEY、FORWARDER_API_KEY、数据库密码、
-# LAB_ROOT（webagent-lab 开源分支检出目录的绝对路径）以及模型端点
+# LAB_ROOT（webagent-lab 检出目录的绝对路径）以及模型端点
 docker compose -f deploy/docker-compose.full.yml --env-file .env.full up -d --build
 curl -fsS http://127.0.0.1:8080/api/healthz
 docker compose -f deploy/docker-compose.full.yml --env-file .env.full down
@@ -334,10 +334,10 @@ node --test web/tests/*.test.mjs
 
 ## 9. 第三方参考与声明
 
-- 后台架构设计（侧边栏布局、后端驱动菜单、动态路由、Access 权限、请求封装）受 [vue-vben-admin](https://github.com/vbenjs/vue-vben-admin)（MIT）启发，**本项目为独立全新实现，未复用其任何源码**，版权与许可证见 [LICENSE](LICENSE) / [NOTICE](NOTICE)。
-- 统一流契约与运行期行为对齐配套开源仓库 `webagent-lab` 的 `contract/assistant-stream.schema.json` 等契约；`assets/contracts/` 为便于独立运行的快照，配置 `LAB_ROOT` 后控制面优先读取 lab 实时文件。
+- 后台架构设计（侧边栏布局、后端驱动菜单、动态路由、Access 权限、请求封装）受 [vue-vben-admin](https://github.com/vbenjs/vue-vben-admin)（MIT）启发，**本项目为独立全新实现，未直接复制或引入其源码**，版权与许可证见 [LICENSE](LICENSE) / [NOTICE](NOTICE)。
+- 统一流契约与运行期行为对齐配套仓库 `webagent-lab` 的 `contract/assistant-stream.schema.json` 等契约；`assets/contracts/` 为便于独立运行的快照，配置 `LAB_ROOT` 后控制面优先读取 lab 实时文件。
 - 示例知识库、工具目录与演示数据均为虚构演示内容，不含任何真实业务数据。
-- 全栈联调所用 lab 为独立仓库的 Console-only 开源分支（已移除历史示例应用与业务提示词），与 Console 侧无业务硬编码约束一致。
+- 全栈联调所用 lab 为独立仓库 `webagent-lab`，与 Console 侧无业务硬编码约束一致。
 
 ## 10. Roadmap（后续版本）
 
@@ -384,7 +384,7 @@ SMOKE_DEPLOYED=1 scripts/test-all.sh                 # 追加已部署环境冒�
 
 ## 14. 接入 lab（无业务硬编码）
 
-- lab 开源分支只保留 `apps/console` 与一个通用 `apps/demo` 示例，已移除历史 `apps/lai` 及业务提示词/评测资产。
+- lab 仓库只保留 `apps/console` 与一个通用 `apps/demo` 示例；`apps/console` 使用核心契约与零业务提示词片段，KB 资产由 Console 侧生成并挂载。
 - `apps/console/app.yaml` 提供独立 `CONSOLE_API_KEY`、零提示词片段（使用通用提示词）、核心契约
   `agent/contracts/assistant-stream.core.json`（仅 `question/history/context`），KB 指针由
   `CONSOLE_WORKFLOW_KB_DIR` / `CONSOLE_BACKEND_KB_DIR` 指定（容器默认 `/console/assets/knowledge/...`）。

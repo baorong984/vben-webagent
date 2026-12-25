@@ -28,16 +28,16 @@ Go 网关 :8080  ── 托管 web-dist（SPA 回退）
 | 网关二进制 / 前端 dist | `<部署根目录>/{bin,web-dist}` | 由脚本构建并托管 |
 | 控制面虚拟环境 | `<部署根目录>/venv` 或 `WEBAGENT_VENV` | FastAPI / PyMySQL |
 | MySQL 数据卷 | Docker 命名卷 `webagent_console_mysql_data` | MySQL 8.0 |
-| lab 检出目录 | `LAB_ROOT`（默认同级 `../webagent-lab`） | 独立开源分支，含 `apps/console` |
+| lab 检出目录 | `LAB_ROOT`（默认同级 `../webagent-lab`） | 独立仓库，含 `apps/console` |
 
 ## 3. 一键部署（VM / 单机）
 
-前提：安装 Go ≥ 1.26.5、Node ≥ 20.19、Python ≥ 3.11、Docker Compose，并检出开源
+前提：安装 Go ≥ 1.26.5、Node ≥ 20.19、Python ≥ 3.11、Docker Compose，并检出
 `webagent-lab` 仓库（至少在 lab `.env` 中配置 `CONSOLE_API_KEY` 与模型档位，或由脚本生成
 `CONSOLE_API_KEY` 后同步到 lab 运行环境）。
 
 ```bash
-cd /path/to/vue-vben-admin
+cd /path/to/vben-webagent
 LAB_ROOT=/path/to/webagent-lab \
 GO_BIN=$(command -v go) \
 ./scripts/deploy-vm.sh

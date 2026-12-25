@@ -4,7 +4,7 @@ Copyright (c) 2026 WebAgent Console Contributors
 This project is an independent implementation. It draws design inspiration
 for its admin architecture (layout, backend-driven menus, access control,
 request client patterns) from vue-vben-admin (MIT License, Copyright (c)
-2024-present Vben), but contains no source code copied from that project.
+2024-present Vben), but does not incorporate source code from that project.
 
 The JSON schemas under assets/contracts/ are snapshots of the WebAgent
 unified-stream contracts maintained in the companion webagent-lab project.

@@ -1,6 +1,6 @@
 # 全栈启动与部署（前端 + 后端 + lab）
 
-本仓库负责前端、Go 网关和控制面；智能能力由独立开源仓库 **webagent-lab**（Console-only 开源分支）
+本仓库负责前端、Go 网关和控制面；智能能力由独立仓库 **webagent-lab**
 提供 lab app（`:8010`）与模型转发器 forwarder（`:18200`）。本文覆盖两种全栈方式：
 
 1. **Docker Compose（推荐部署）**：MySQL + gateway（含前端构建）+ control + lab-app + lab-forwarder。
@@ -8,7 +8,7 @@
 
 ## 1. 前置条件
 
-- 本仓库检出目录，以及同级的 `webagent-lab` 开源分支检出目录（目录名可自定义，通过 `LAB_ROOT` 指定）。
+- 本仓库检出目录，以及同级的 `webagent-lab` 检出目录（目录名可自定义，通过 `LAB_ROOT` 指定）。
 - Docker Compose 方式：Docker Engine + Compose v2。
 - 本地脚本方式：Go ≥ 1.26.5、Node ≥ 20.19、Python ≥ 3.11；lab 仓库有可用的 Python 环境（`.venv`）。
 
@@ -30,7 +30,7 @@ chmod 600 .env.full
 
 | 变量 | 说明 |
 | --- | --- |
-| `LAB_ROOT` | `webagent-lab` 开源分支的**绝对路径** |
+| `LAB_ROOT` | `webagent-lab` 检出目录的**绝对路径** |
 | `JWT_SECRET` | 网关 JWT 签名密钥（长随机串） |
 | `AGENT_API_KEY` | 网关调用 lab 的 Bearer 密钥；lab 侧以 `CONSOLE_API_KEY` 接收同一值 |
 | `FORWARDER_API_KEY` | lab app 调用 forwarder 的 Bearer 密钥 |

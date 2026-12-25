@@ -1,4 +1,4 @@
-// 前端动作注册表（参考 LAI toolRegistry 思路，独立实现）：
+// 前端动作注册表（独立实现）：
 // 页面挂载时通过 registerModule(moduleDescriptor) 声明模块描述，通过 registerModuleRuntime
 // 注册当前页面的状态快照与步骤执行器；工作流执行器与前端 KB 生成器都以这里注册的描述为准。
 

@@ -8,7 +8,7 @@
 
 ## 1. 结论摘要
 
-**通过。** 本轮在“无业务硬编码”清理与重新部署之后，对真实 9B 模型与完整产品应用进行了回归验收：
+**通过。** 本轮在资产驱动改造与重新部署之后，对真实 9B 模型与完整产品应用进行了回归验收：
 
 | 测试类别 | 结果 |
 | --- | --- |
@@ -91,7 +91,7 @@
 | `/workflows` 工作流管理 | PASS ×2 | 页面加载；64 个工作流可读（如 `customers__create`） |
 | `/tools` 工具与契约 | PASS ×2 | 页面加载；切到「契约文档」可读 `assistant-stream` 等契约 |
 | `/models` 模型与转发 | PASS ×2 | 页面加载；转发器探活信息可见 |
-| `/evals` 评测与追踪 | PASS | 页面加载正常（配置 LAB_ROOT 读取真实评测资产） |
+| `/evals` 评测与追踪 | PASS | 页面加载正常（接入外部 LAB_ROOT 后可展示评测结果，开源仓库不内置评测资产） |
 | `/assistant` 助手调试台 | PASS ×2 | 页面加载；推荐问题从 API 加载可见 |
 
 ## 6. 真实 9B 模型验收明细（43 / 43）
@@ -175,7 +175,7 @@
 
 | 层 | 检查结论 |
 | --- | --- |
-| lab（Console 路径） | 仅通用 `backend_kb_loader` 注入；`apps/console` 0 提示词槽位、核心契约；`agent.apps --check` 通过；历史 `apps/lai` 已在开源仓库 `webagent-lab` 移除，仅保留 `apps/console` 与通用 `apps/demo` |
+| lab（Console 路径） | 仅通用 `backend_kb_loader` 注入；`apps/console` 0 提示词槽位、核心契约；`agent.apps --check` 通过；仅保留 `apps/console` 与通用 `apps/demo` |
 | Go 网关通用层（中继/守卫/配置/离线演示加载器） | 无客户/工单表名、页面名；表策略读取 `assets/runtime/data-policy.json`（env 可覆盖），离线演示数据/问数草案读取 `assets/runtime/offline-demo.json` |
 | FastAPI 控制面 | 仅读 KB/契约/模型/评测等通用资产，无业务字面量 |
 | 前端通用助手 | `workflowExecutor` / `catalog` / `toolRegistry` / `assistant` store / `AssistantDock` / `DataResultCard` / `/assistant` 调试页无业务词；推荐问题来自 API（KB 资产） |
@@ -193,7 +193,7 @@
 ## 10. 遗留说明与建议
 
 1. **模型路由口径**：本地 9B 对含「统计」的句子优先判工作流，因此推荐问数问题采用「查一下…并画柱状图」；含「多少」的页面问题会走 `data_query`，询问页面状态建议用「请介绍一下…」句式（已在验证清单注明）。
-2. **lab 骨架边界**：开源仓库 `webagent-lab` 已移除 `apps/lai` 历史应用资产；`apps/console` 无业务提示词、使用核心契约，仅与 `apps/demo` 通用示例并存。
+2. **lab 骨架边界**：`webagent-lab` 仅提供 `apps/console` 与通用 `apps/demo` 示例；`apps/console` 无业务提示词、使用核心契约。
 3. **真实模型非确定性**：本轮 43 项真实模型检查全部通过；若重启宿主机侧模型服务，建议等待模型就绪后按 `tests/WINDOWS-VALIDATION-CHECKLIST.md` 复跑 M 节。
 4. **测试产物**：截图位于 VM `/tmp/webagent_report_shots/`；测试原始结果 JSON 位于 `/tmp/webagent_report_{admin,pages,system}.json`（临时目录，不随仓库提交）。
 5. **数据状态**：平台库测试记录已清空（会话/问答/审计/操作日志均为 0；用户 2 / 角色 2 / 部门 4 / 字典类型 4 / 菜单 18）；演示库 8 客户 / 24 工单。
