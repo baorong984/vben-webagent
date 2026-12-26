@@ -116,6 +116,9 @@ func Guard(sqlText string, cfg GuardConfig) (*GuardResult, *GuardError) {
 	if gerr != nil {
 		return nil, gerr
 	}
+	if len(tables) == 0 {
+		return nil, &GuardError{Code: "table_not_allowed", Message: "查询必须引用至少一张白名单数据表"}
+	}
 
 	// Validate or append LIMIT.
 	raw := strings.TrimSpace(sqlText)
@@ -128,7 +131,10 @@ func Guard(sqlText string, cfg GuardConfig) (*GuardResult, *GuardError) {
 		}
 	}
 
-	limitIdx := topLevelLimitIndex(toks)
+	limitIdx, limitErr := topLevelLimitIndex(toks, cfg.MaxRows)
+	if limitErr != nil {
+		return nil, limitErr
+	}
 	if limitIdx >= 0 {
 		count, gerr := parseLimitCount(toks, limitIdx)
 		if gerr != nil {
@@ -166,8 +172,9 @@ func parseLimitCount(toks []token, limitIdx int) (int, *GuardError) {
 	return count, nil
 }
 
-func topLevelLimitIndex(toks []token) int {
+func topLevelLimitIndex(toks []token, maxRows int) (int, *GuardError) {
 	depth := 0
+	limitIdx := -1
 	for i, t := range toks {
 		if t.kind == 'p' {
 			switch t.val {
@@ -178,11 +185,25 @@ func topLevelLimitIndex(toks []token) int {
 			}
 			continue
 		}
-		if depth == 0 && t.kind == 'w' && t.val == "limit" {
-			return i
+		if depth == 0 && t.kind == 'w' {
+			switch t.val {
+			case "limit":
+				count, gerr := parseLimitCount(toks, i)
+				if gerr != nil {
+					return -1, gerr
+				}
+				if count > maxRows+1 {
+					return -1, &GuardError{Code: "limit_exceeded", Message: fmt.Sprintf("LIMIT 超过上限 %d", maxRows)}
+				}
+				limitIdx = i
+			case "union", "intersect", "except":
+				if limitIdx >= 0 {
+					return -1, &GuardError{Code: "sql_invalid", Message: "集合运算（UNION/INTERSECT/EXCEPT）前不允许未加括号的顶层 LIMIT，请将 LIMIT 放在语句末尾"}
+				}
+			}
 		}
 	}
-	return -1
+	return limitIdx, nil
 }
 
 func collectCTENames(toks []token) map[string]bool {
@@ -406,7 +427,7 @@ func tokenize(sql string) ([]token, *GuardError) {
 			closed := false
 			for i < n {
 				ch := sql[i]
-				if ch == '\\' && quote == '\'' && i+1 < n {
+				if ch == '\\' && (quote == '\'' || quote == '"') && i+1 < n {
 					sb.WriteByte(sql[i+1])
 					i += 2
 					continue

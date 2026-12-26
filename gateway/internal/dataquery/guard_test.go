@@ -74,6 +74,18 @@ func TestGuardAllowsReadOnlyQueries(t *testing.T) {
 			wantTables: []string{"demo_tickets"},
 			wantLimit:  false,
 		},
+		{
+			name:       "double-quoted string with backslash escape keeps tokenizer in sync",
+			sql:        `SELECT id FROM demo_tickets WHERE title = "quote \" delete ; drop"`,
+			wantTables: []string{"demo_tickets"},
+			wantLimit:  true,
+		},
+		{
+			name:       "union all without trailing limit appends outer limit",
+			sql:        "SELECT id FROM demo_tickets UNION ALL SELECT id FROM demo_customers",
+			wantTables: []string{"demo_tickets", "demo_customers"},
+			wantLimit:  true,
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -116,6 +128,9 @@ func TestGuardRejectsUnsafeQueries(t *testing.T) {
 		{"empty", "   ", "sql_empty"},
 		{"write hidden in cte", "WITH x AS (DELETE FROM demo_tickets) SELECT * FROM x", "sql_keyword_blocked"},
 		{"trailing semicolon then comment", "SELECT id FROM demo_tickets; -- trailing", "sql_multiple_statements"},
+		{"union after unparenthesized top-level limit", "SELECT id FROM demo_tickets LIMIT 5 UNION ALL SELECT id FROM demo_tickets", "sql_invalid"},
+		{"tableless metadata probe", "SELECT sqlite_version()", "table_not_allowed"},
+		{"tableless constant select", "SELECT 1 AS x", "table_not_allowed"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
