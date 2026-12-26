@@ -249,7 +249,7 @@ func (s *Server) roleExists(id int64) error {
 }
 
 func (s *Server) listRoles(c *gin.Context) {
-	rows, err := s.db.Query(`SELECT id, code, name, permissions FROM roles ORDER BY id ASC`)
+	rows, err := s.db.Query(`SELECT id, code, name, permissions, COALESCE(data_scope, 'all') FROM roles ORDER BY id ASC`)
 	if err != nil {
 		fail(c, http.StatusInternalServerError, "查询角色失败")
 		return
@@ -258,18 +258,22 @@ func (s *Server) listRoles(c *gin.Context) {
 	items := make([]gin.H, 0)
 	for rows.Next() {
 		var (
-			id   int64
-			code string
-			name string
-			raw  string
+			id        int64
+			code      string
+			name      string
+			raw       string
+			dataScope string
 		)
-		if err := rows.Scan(&id, &code, &name, &raw); err != nil {
+		if err := rows.Scan(&id, &code, &name, &raw, &dataScope); err != nil {
 			fail(c, http.StatusInternalServerError, "查询角色失败")
 			return
 		}
 		perms := make([]string, 0)
 		_ = json.Unmarshal([]byte(raw), &perms)
-		items = append(items, gin.H{"id": id, "code": code, "name": name, "permissions": perms})
+		if dataScope == "" {
+			dataScope = "all"
+		}
+		items = append(items, gin.H{"id": id, "code": code, "name": name, "permissions": perms, "dataScope": dataScope})
 	}
 	ok(c, gin.H{"items": items})
 }

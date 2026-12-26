@@ -2,32 +2,39 @@
   "dialect": "mysql",
   "project": "webagent-console-demo",
   "branch": "main",
-  "migrationBaseline": "demo-0001",
+  "migrationBaseline": "demo-0002",
   "modules": [
     {
       "name": "demo_ticket",
-      "description": "演示客户与工单业务——工单、客户两张事实表，用于后台管理页面、NL→SQL 问数链路、通用只读守卫与图表合成。",
+      "description": "演示客户、合同订单与工单业务——客户、合同订单、服务工单三张事实表，用于后台管理页面、NL→SQL 问数链路、P1 只读工具、通用只读守卫与图表合成。",
       "module": "demo",
       "source_route": "demo",
       "auth": "",
       "permission_codes": [
-        "demo:ticket:view"
+        "biz:customer:view",
+        "biz:ticket:view",
+        "biz:order:view"
       ],
       "endpoints": [
-        "GET /api/demo/tickets",
-        "GET /api/demo/customers"
+        "GET /api/biz/customers",
+        "GET /api/biz/tickets",
+        "GET /api/biz/orders"
       ],
       "tags": [
         "客户管理",
         "工单管理",
+        "合同订单",
         "工单状态",
+        "订单状态",
+        "产品类型",
         "优先级",
         "金额",
         "区域"
       ],
       "fact_tables": [
         "demo_tickets",
-        "demo_customers"
+        "demo_customers",
+        "demo_orders"
       ]
     }
   ],
@@ -35,6 +42,15 @@
     "roles",
     "users",
     "menus",
+    "departments",
+    "dict_types",
+    "dict_items",
+    "operation_logs",
+    "system_notices",
+    "system_settings",
+    "approval_requests",
+    "mcp_tokens",
+    "mcp_call_logs",
     "conversations",
     "chat_records",
     "compose_audits",
@@ -43,6 +59,13 @@
   "join_edges": [
     {
       "from_table": "demo_tickets",
+      "from_column": "customer_id",
+      "to_table": "demo_customers",
+      "to_column": "id",
+      "cardinality": "N:1"
+    },
+    {
+      "from_table": "demo_orders",
       "from_column": "customer_id",
       "to_table": "demo_customers",
       "to_column": "id",

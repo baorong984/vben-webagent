@@ -24,6 +24,10 @@ type Config struct {
 	RecommendQuestionsPath   string
 	DataPolicyPath           string
 	DataQueryOfflineDemoPath string
+	DataToolsPath            string
+	FrontendKBDir            string
+	BackendKBDir             string
+	ContractsDir             string
 
 	LabBaseURL        string
 	LabAPIKey         string
@@ -83,6 +87,10 @@ func Load() *Config {
 		RecommendQuestionsPath:   env("RECOMMEND_QUESTIONS_PATH", "assets/knowledge/recommend/questions.json"),
 		DataPolicyPath:           policyPath,
 		DataQueryOfflineDemoPath: env("DATA_QUERY_OFFLINE_DEMO_PATH", "assets/runtime/offline-demo.json"),
+		DataToolsPath:            env("DATA_TOOLS_PATH", "assets/runtime/data-tools.json"),
+		FrontendKBDir:            env("FRONTEND_KB_DIR", "assets/knowledge/frontend-kb"),
+		BackendKBDir:             env("BACKEND_KB_DIR", "assets/knowledge/backend-kb"),
+		ContractsDir:             env("CONTRACTS_DIR", "assets/contracts"),
 		JWTSecret:                env("JWT_SECRET", ""),
 		TokenTTLHours:            envInt("TOKEN_TTL_HOURS", 24),
 		ControlBaseURL:           strings.TrimRight(env("CONTROL_BASE_URL", "http://127.0.0.1:8081"), "/"),

@@ -4,7 +4,7 @@ import { Modal, message } from 'ant-design-vue';
 import { computed, onMounted, reactive, ref } from 'vue';
 
 import type { PermissionGroup, SystemRole } from '@/api/system';
-import { systemApi } from '@/api/system';
+import { DATA_SCOPES, systemApi } from '@/api/system';
 import rolesModule from '@/agent/modules/system-roles.js';
 import { selectorSuffix, useAgentRuntime } from '@/agent/runtime.js';
 import { registerModule } from '@/agent/toolRegistry.js';
@@ -22,16 +22,22 @@ const modalMode = ref<'create' | 'edit'>('create');
 const editingId = ref<number | null>(null);
 const editingIsAdmin = ref(false);
 const saving = ref(false);
-const form = reactive<{ code: string; name: string; permissions: string[] }>({
+const form = reactive<{ code: string; name: string; dataScope: string; permissions: string[] }>({
   code: '',
   name: '',
+  dataScope: 'all',
   permissions: [],
 });
 
+const scopeLabelMap: Record<string, string> = Object.fromEntries(
+  DATA_SCOPES.map((item) => [item.value, item.label]),
+);
+
 const columns = [
   { title: 'ID', dataIndex: 'id', key: 'id', width: 64 },
-  { title: '角色标识', dataIndex: 'code', key: 'code', width: 150 },
-  { title: '角色名称', dataIndex: 'name', key: 'name', width: 150 },
+  { title: '角色标识', dataIndex: 'code', key: 'code', width: 140 },
+  { title: '角色名称', dataIndex: 'name', key: 'name', width: 140 },
+  { title: '数据权限', dataIndex: 'dataScope', key: 'dataScope', width: 120 },
   { title: '权限码', dataIndex: 'permissions', key: 'permissions' },
   { title: '操作', key: 'actions', width: 130 },
 ];
@@ -57,6 +63,7 @@ function openCreate() {
   editingIsAdmin.value = false;
   form.code = '';
   form.name = '';
+  form.dataScope = 'all';
   form.permissions = ['dashboard:view'];
   modalOpen.value = true;
 }
@@ -67,6 +74,7 @@ function openEdit(role: SystemRole) {
   editingIsAdmin.value = role.code === 'admin';
   form.code = role.code;
   form.name = role.name;
+  form.dataScope = role.dataScope || 'all';
   form.permissions = role.permissions.includes('*')
     ? groups.value.flatMap((group) => group.items.map((item) => item.code))
     : [...role.permissions];
@@ -85,7 +93,7 @@ async function submit() {
   saving.value = true;
   try {
     const permissions = editingIsAdmin.value ? ['*'] : [...form.permissions];
-    const payload = { code: form.code.trim(), name: form.name.trim(), permissions };
+    const payload = { code: form.code.trim(), name: form.name.trim(), dataScope: editingIsAdmin.value ? 'all' : form.dataScope, permissions };
     if (modalMode.value === 'create') {
       await systemApi.createRole(payload);
       message.success('角色已创建');
@@ -234,6 +242,11 @@ onMounted(() => {
           <template v-if="column.key === 'code'">
             <span class="code-inline">{{ record.code }}</span>
           </template>
+          <template v-else-if="column.key === 'dataScope'">
+            <a-tag color="blue" :bordered="false">
+              {{ scopeLabelMap[record.dataScope || 'all'] || record.dataScope || '全部数据' }}
+            </a-tag>
+          </template>
           <template v-else-if="column.key === 'permissions'">
             <div class="tag-list">
               <a-tag v-if="record.permissions.includes('*')" color="gold">全部权限（*）</a-tag>
@@ -290,6 +303,14 @@ onMounted(() => {
           <label>
             <span>角色名称</span>
             <a-input v-model:value="form.name" placeholder="例如 审计员" />
+          </label>
+          <label style="grid-column: 1 / -1">
+            <span>数据权限范围（DataScope）</span>
+            <a-select v-model:value="form.dataScope" :disabled="editingIsAdmin">
+              <a-select-option v-for="item in DATA_SCOPES" :key="item.value" :value="item.value">
+                {{ item.label }}
+              </a-select-option>
+            </a-select>
           </label>
         </div>
 

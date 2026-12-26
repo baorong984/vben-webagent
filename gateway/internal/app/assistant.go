@@ -169,6 +169,7 @@ type streamState struct {
 	s        *Server
 	w        *sseWriter
 	userID   int64
+	roleID   int64
 	convID   int64
 	question string
 	started  time.Time
@@ -399,6 +400,7 @@ func (s *Server) assistantStream(c *gin.Context) {
 		s:        s,
 		w:        w,
 		userID:   userID,
+		roleID:   roleID,
 		convID:   turn.ConversationID,
 		question: question,
 		started:  started,
@@ -526,8 +528,26 @@ func (s *Server) relayLabStream(c *gin.Context, st *streamState, upBody []byte, 
 			s.runDataQuery(reqCtx, st, parsed, true, finish)
 			return false
 		case "tool_call":
-			st.w.frameJSON("error", gin.H{"code": "not_implemented", "message": "工具执行器未配置，暂不支持工具调用"})
-			finish("error", "not_implemented: 工具执行器未配置")
+			if s.tools == nil {
+				st.w.frameJSON("error", gin.H{"code": "not_implemented", "message": "工具执行器未配置，暂不支持工具调用"})
+				finish("error", "not_implemented: 工具执行器未配置")
+				return false
+			}
+			var parsed struct {
+				Tool            string         `json:"tool"`
+				Handle          string         `json:"handle"`
+				Args            map[string]any `json:"args"`
+				RequiresConfirm bool           `json:"requires_confirm"`
+				HistoryText     string         `json:"history_text"`
+			}
+			if err := json.Unmarshal([]byte(data), &parsed); err != nil || strings.TrimSpace(parsed.Tool) == "" {
+				st.w.frameJSON("error", gin.H{"code": "upstream_protocol", "message": "助手服务响应异常，请稍后重试"})
+				finish("error", "上游 tool_call 帧不合契约")
+				return false
+			}
+			st.rec.Scene = "data_query"
+			st.histText = parsed.HistoryText
+			s.runToolCall(reqCtx, st, parsed.Tool, parsed.Args, finish)
 			return false
 		case "ui_action":
 			var parsed struct {
@@ -938,6 +958,173 @@ func (s *Server) loadRecommendQuestions(roleID int64) []recommendQuestion {
 }
 
 // asrRelay forwards a multipart/JSON audio payload to lab /v1/asr/transcribe.
+func (s *Server) runToolCall(ctx context.Context, st *streamState, toolName string, args map[string]any, finish func(string, string)) {
+	started := time.Now()
+	spec, ok := s.tools.Lookup(toolName)
+	if !ok {
+		st.w.frameJSON("error", gin.H{"code": "tool_not_found", "message": "请求的数据工具未注册"})
+		finish("error", "tool_not_found: "+toolName)
+		return
+	}
+	if spec.Permission != "" {
+		perms, err := s.rolePermissions(st.roleID)
+		if err != nil || !hasPermission(perms, spec.Permission) {
+			st.w.frameJSON("error", gin.H{"code": "forbidden", "message": "当前账号无权调用该数据工具"})
+			finish("error", "forbidden: "+spec.Permission)
+			return
+		}
+	}
+	res, xerr := s.tools.Execute(ctx, toolName, args)
+	argsBytes, _ := json.Marshal(args)
+	audit := composeAudit{
+		ConversationID: st.convID,
+		UserID:         st.userID,
+		Question:       st.question,
+		SQLDraft:       fmt.Sprintf("TOOL %s(%s)", toolName, string(argsBytes)),
+	}
+	if xerr != nil {
+		audit.ExecutedSQL = xerr.ExecutedSQL
+		audit.GuardStatus = xerr.GuardStatus
+		if audit.GuardStatus == "" {
+			audit.GuardStatus = "error"
+		}
+		audit.ErrorText = xerr.Message
+		audit.DurationMs = time.Since(started).Milliseconds()
+		s.insertAudit(audit)
+		st.w.frameJSON("error", gin.H{"code": xerr.Code, "message": xerr.Message})
+		finish("error", xerr.Code+": "+xerr.Message)
+		return
+	}
+	audit.ExecutedSQL = res.Query.ExecutedSQL
+	audit.GuardStatus = "ok"
+	audit.RowCount = int64(res.Query.Total)
+	audit.Truncated = res.Query.Truncated
+	audit.DurationMs = time.Since(started).Milliseconds()
+	s.insertAudit(audit)
+	if st.histText == "" {
+		cols := make([]string, 0, len(res.Query.Columns))
+		for _, col := range res.Query.Columns {
+			cols = append(cols, fmt.Sprintf("%s(%s)", col.Name, col.Label))
+		}
+		st.histText = fmt.Sprintf("[DATA_QUERY_EXECUTED] 已执行数据工具「%s」，列：%s", res.Title, strings.Join(cols, ", "))
+	}
+	st.w.frameJSON("data_result", gin.H{
+		"title":      res.Query.Title,
+		"columns":    res.Query.Columns,
+		"rows":       res.Query.Rows,
+		"total":      res.Query.Total,
+		"truncated":  res.Query.Truncated,
+		"chart_spec": nil,
+	})
+	finish("ok", "")
+}
+
+func (s *Server) listRuntimeTools(c *gin.Context) {
+	if s.tools == nil {
+		ok(c, gin.H{"items": []any{}})
+		return
+	}
+	perms, err := s.rolePermissions(currentRoleID(c))
+	if err != nil {
+		fail(c, http.StatusInternalServerError, "查询权限失败")
+		return
+	}
+	specs := s.tools.List()
+	items := make([]gin.H, 0, len(specs))
+	for _, sp := range specs {
+		if sp.Permission != "" && !hasPermission(perms, sp.Permission) {
+			continue
+		}
+		items = append(items, gin.H{
+			"name":            sp.Name,
+			"title":           sp.Title,
+			"description":     sp.Description,
+			"stage":           sp.Stage,
+			"access":          sp.Access,
+			"permission":      sp.Permission,
+			"requiresConfirm": sp.RequiresConfirm,
+			"parameters":      sp.Parameters,
+			"outputs":         sp.Outputs,
+		})
+	}
+	ok(c, gin.H{"items": items})
+}
+
+type toolExecuteRequest struct {
+	Tool string         `json:"tool"`
+	Args map[string]any `json:"args"`
+}
+
+func (s *Server) executeRuntimeTool(c *gin.Context) {
+	if s.tools == nil {
+		fail(c, http.StatusNotImplemented, "工具执行器未配置")
+		return
+	}
+	var req toolExecuteRequest
+	if err := decodeStrict(c, &req); err != nil {
+		fail(c, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
+	toolName := strings.TrimSpace(req.Tool)
+	if toolName == "" {
+		fail(c, http.StatusUnprocessableEntity, "tool 不能为空")
+		return
+	}
+	spec, found := s.tools.Lookup(toolName)
+	if !found {
+		fail(c, http.StatusNotFound, "数据工具未注册："+toolName)
+		return
+	}
+	if spec.Permission != "" {
+		perms, err := s.rolePermissions(currentRoleID(c))
+		if err != nil || !hasPermission(perms, spec.Permission) {
+			fail(c, http.StatusForbidden, "当前账号无权调用该数据工具")
+			return
+		}
+	}
+	started := time.Now()
+	res, xerr := s.tools.Execute(c.Request.Context(), toolName, req.Args)
+	argsBytes, _ := json.Marshal(req.Args)
+	audit := composeAudit{
+		ConversationID: 0,
+		UserID:         currentUserID(c),
+		Question:       fmt.Sprintf("[tool:%s]", toolName),
+		SQLDraft:       fmt.Sprintf("TOOL %s(%s)", toolName, string(argsBytes)),
+	}
+	if xerr != nil {
+		audit.ExecutedSQL = xerr.ExecutedSQL
+		audit.GuardStatus = xerr.GuardStatus
+		if audit.GuardStatus == "" {
+			audit.GuardStatus = "error"
+		}
+		audit.ErrorText = xerr.Message
+		audit.DurationMs = time.Since(started).Milliseconds()
+		s.insertAudit(audit)
+		status := http.StatusUnprocessableEntity
+		if xerr.GuardStatus == "error" {
+			status = http.StatusInternalServerError
+		}
+		fail(c, status, xerr.Message)
+		return
+	}
+	audit.ExecutedSQL = res.Query.ExecutedSQL
+	audit.GuardStatus = "ok"
+	audit.RowCount = int64(res.Query.Total)
+	audit.Truncated = res.Query.Truncated
+	audit.DurationMs = time.Since(started).Milliseconds()
+	s.insertAudit(audit)
+	ok(c, gin.H{
+		"tool":      res.Tool,
+		"title":     res.Title,
+		"metrics":   res.Metrics,
+		"outputs":   res.Outputs,
+		"columns":   res.Query.Columns,
+		"rows":      res.Query.Rows,
+		"total":     res.Query.Total,
+		"truncated": res.Query.Truncated,
+	})
+}
+
 func (s *Server) asrRelay(c *gin.Context) {
 	if s.cfg.LabBaseURL == "" {
 		fail(c, http.StatusServiceUnavailable, "语音识别未配置（LAB_BASE_URL 为空）")

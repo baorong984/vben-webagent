@@ -37,6 +37,8 @@ func permissionCatalog() []permissionGroup {
 			item("dashboard:view", "查看概览"),
 			item("biz:customer:view", "查看客户"), item("biz:customer:manage", "管理客户"),
 			item("biz:ticket:view", "查看工单"), item("biz:ticket:manage", "管理工单"),
+			item("biz:order:view", "查看合同订单"), item("biz:order:manage", "管理合同订单"),
+			item("biz:approval:view", "查看审批中心"), item("biz:approval:review", "审批业务与AI操作"),
 		}},
 		{Group: "智能中心", Items: []permissionItem{
 			item("assistant:view", "使用智能助手"), item("assistant:debug", "进入助手调试台"),
@@ -44,6 +46,7 @@ func permissionCatalog() []permissionGroup {
 			item("kb:view", "查看知识库"), item("workflows:view", "查看工作流"),
 			item("tools:view", "查看工具与契约"), item("models:view", "查看模型与转发"),
 			item("evals:view", "查看评测与追踪"),
+			item("mcp:view", "查看 MCP 服务"), item("mcp:manage", "管理 MCP 令牌与调试"),
 		}},
 		{Group: "系统管理", Items: []permissionItem{
 			item("system:user:view", "查看用户"), item("system:user:manage", "管理用户"),
@@ -51,6 +54,8 @@ func permissionCatalog() []permissionGroup {
 			item("system:menu:view", "查看菜单"), item("system:menu:manage", "管理菜单"),
 			item("system:dept:view", "查看部门"), item("system:dept:manage", "管理部门"),
 			item("system:dict:view", "查看字典"), item("system:dict:manage", "管理字典"),
+			item("system:notice:view", "查看通知公告"), item("system:notice:manage", "发布与管理通知公告"),
+			item("system:setting:view", "查看参数设置"), item("system:setting:manage", "修改参数设置"),
 			item("system:log:view", "查看操作日志"),
 		}},
 	}
@@ -102,6 +107,25 @@ type roleInput struct {
 	Code        string   `json:"code"`
 	Name        string   `json:"name"`
 	Permissions []string `json:"permissions"`
+	DataScope   string   `json:"dataScope"`
+}
+
+var validDataScopes = map[string]bool{
+	"all":            true,
+	"dept_and_child": true,
+	"dept":           true,
+	"self":           true,
+}
+
+func normalizeDataScope(raw string) (string, error) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return "all", nil
+	}
+	if !validDataScopes[s] {
+		return "", fmt.Errorf("数据权限范围非法（可选：all / dept_and_child / dept / self）")
+	}
+	return s, nil
 }
 
 func (s *Server) createRole(c *gin.Context) {
@@ -125,6 +149,11 @@ func (s *Server) createRole(c *gin.Context) {
 		fail(c, http.StatusUnprocessableEntity, err.Error())
 		return
 	}
+	scope, err := normalizeDataScope(req.DataScope)
+	if err != nil {
+		fail(c, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
 	var exists int
 	if err := s.db.QueryRow(`SELECT COUNT(*) FROM roles WHERE code = ?`, req.Code).Scan(&exists); err != nil {
 		fail(c, http.StatusInternalServerError, "创建角色失败")
@@ -135,7 +164,7 @@ func (s *Server) createRole(c *gin.Context) {
 		return
 	}
 	raw, _ := json.Marshal(perms)
-	res, err := s.db.Exec(`INSERT INTO roles(code, name, permissions) VALUES(?,?,?)`, req.Code, req.Name, string(raw))
+	res, err := s.db.Exec(`INSERT INTO roles(code, name, permissions, data_scope) VALUES(?,?,?,?)`, req.Code, req.Name, string(raw), scope)
 	if err != nil {
 		fail(c, http.StatusInternalServerError, "创建角色失败")
 		return
@@ -192,8 +221,16 @@ func (s *Server) updateRole(c *gin.Context) {
 		fail(c, http.StatusUnprocessableEntity, err.Error())
 		return
 	}
+	scope, err := normalizeDataScope(req.DataScope)
+	if err != nil {
+		fail(c, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
+	if existingCode == "admin" {
+		scope = "all"
+	}
 	raw, _ := json.Marshal(normalized)
-	if _, err := s.db.Exec(`UPDATE roles SET code=?, name=?, permissions=? WHERE id=?`, req.Code, req.Name, string(raw), id); err != nil {
+	if _, err := s.db.Exec(`UPDATE roles SET code=?, name=?, permissions=?, data_scope=? WHERE id=?`, req.Code, req.Name, string(raw), scope, id); err != nil {
 		fail(c, http.StatusInternalServerError, "更新角色失败")
 		return
 	}

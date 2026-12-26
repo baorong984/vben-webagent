@@ -29,7 +29,9 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
     from scripts.kb.common import (  # type: ignore
         BACKEND_KB_DIR,
+        BACKEND_TOOL_CATALOG_PATH,
         DATA_POLICY_PATH,
+        DATA_TOOLS_RUNTIME_PATH,
         DEFAULT_VERSION,
         DEPLOY_SQL_DIR,
         FRONTEND_KB_DIR,
@@ -49,6 +51,7 @@ if __package__ in (None, ""):
         build_demo_schema_sql,
         build_demo_seed_sql,
         build_offline_demo,
+        build_tool_catalog_and_runtime,
     )
     from scripts.kb.generate_frontend_kb import (  # type: ignore
         build_frontend_kb,
@@ -57,7 +60,9 @@ if __package__ in (None, ""):
 else:
     from .common import (
         BACKEND_KB_DIR,
+        BACKEND_TOOL_CATALOG_PATH,
         DATA_POLICY_PATH,
+        DATA_TOOLS_RUNTIME_PATH,
         DEFAULT_VERSION,
         DEPLOY_SQL_DIR,
         FRONTEND_KB_DIR,
@@ -77,6 +82,7 @@ else:
         build_demo_schema_sql,
         build_demo_seed_sql,
         build_offline_demo,
+        build_tool_catalog_and_runtime,
     )
     from .generate_frontend_kb import build_frontend_kb, load_source_modules
 
@@ -146,6 +152,9 @@ def build_all(version: str, generated_at: str) -> dict[Path, str]:
     files[DEPLOY_SQL_DIR / "03_demo_business_seed.sql"] = build_demo_seed_sql()
     files[DATA_POLICY_PATH] = build_data_policy(version, generated_at)
     files[OFFLINE_DEMO_PATH] = build_offline_demo(version, generated_at)
+    tool_catalog, tool_runtime = build_tool_catalog_and_runtime(version, generated_at)
+    files[BACKEND_TOOL_CATALOG_PATH] = tool_catalog
+    files[DATA_TOOLS_RUNTIME_PATH] = tool_runtime
     return files
 
 
@@ -153,6 +162,7 @@ def managed_directories() -> list[Path]:
     return [
         FRONTEND_KB_DIR / "modules",
         BACKEND_KB_DIR / "modules",
+        BACKEND_TOOL_CATALOG_PATH.parent,
         RECOMMEND_PATH.parent,
         DEPLOY_SQL_DIR,
         RUNTIME_ASSETS_DIR,

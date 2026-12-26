@@ -28,15 +28,19 @@ type ticketTrendPoint struct {
 }
 
 type businessStats struct {
-	CustomerCount     int                `json:"customerCount"`
-	TicketCount       int                `json:"ticketCount"`
-	ActiveTicketCount int                `json:"activeTicketCount"`
-	TotalAmount       float64            `json:"totalAmount"`
-	StatusBreakdown   []nameCount        `json:"statusBreakdown"`
-	CategoryBreakdown []nameCount        `json:"categoryBreakdown"`
-	PriorityBreakdown []nameCount        `json:"priorityBreakdown"`
-	Trend             []ticketTrendPoint `json:"trend"`
-	RecentTickets     []ticketItem       `json:"recentTickets"`
+	CustomerCount        int                `json:"customerCount"`
+	TicketCount          int                `json:"ticketCount"`
+	ActiveTicketCount    int                `json:"activeTicketCount"`
+	TotalAmount          float64            `json:"totalAmount"`
+	OrderCount           int                `json:"orderCount"`
+	OrderAmount          float64            `json:"orderAmount"`
+	PendingApprovalCount int                `json:"pendingApprovalCount"`
+	PublishedNoticeCount int                `json:"publishedNoticeCount"`
+	StatusBreakdown      []nameCount        `json:"statusBreakdown"`
+	CategoryBreakdown    []nameCount        `json:"categoryBreakdown"`
+	PriorityBreakdown    []nameCount        `json:"priorityBreakdown"`
+	Trend                []ticketTrendPoint `json:"trend"`
+	RecentTickets        []ticketItem       `json:"recentTickets"`
 }
 
 type dashboardStats struct {
@@ -80,6 +84,14 @@ func (s *Server) collectBusinessStats() businessStats {
 		log.Printf("dashboard ticket aggregate failed: %v", err)
 	}
 	out.TotalAmount = round2(totalAmount)
+	var orderAmount float64
+	if err := s.bizDB.QueryRow(`SELECT COUNT(*), COALESCE(SUM(amount),0) FROM demo_orders`).Scan(&out.OrderCount, &orderAmount); err == nil {
+		out.OrderAmount = round2(orderAmount)
+	}
+	if s.db != nil {
+		_ = s.db.QueryRow(`SELECT COUNT(*) FROM approval_requests WHERE status = 'pending'`).Scan(&out.PendingApprovalCount)
+		_ = s.db.QueryRow(`SELECT COUNT(*) FROM system_notices WHERE status = 'published'`).Scan(&out.PublishedNoticeCount)
+	}
 
 	breakdown := func(column string) []nameCount {
 		items := make([]nameCount, 0)

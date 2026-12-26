@@ -1,0 +1,1115 @@
+package app
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/gin-gonic/gin"
+
+	"webagent-console/gateway/internal/dataquery"
+)
+
+const (
+	mcpServerName            = "webagent-console-mcp"
+	mcpServerVersion         = "0.4.0"
+	mcpDefaultProtocol       = "2025-03-26"
+	mcpTokenPrefixIdentifier = "wamcp_"
+)
+
+type mcpPrincipal struct {
+	UserID   int64
+	RoleID   int64
+	Username string
+	AuthMode string // jwt | mcp_token
+	Perms    []string
+}
+
+type jsonRPCRequest struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      json.RawMessage `json:"id,omitempty"`
+	Method  string          `json:"method"`
+	Params  json.RawMessage `json:"params,omitempty"`
+}
+
+type jsonRPCError struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+	Data    any    `json:"data,omitempty"`
+}
+
+type jsonRPCResponse struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      json.RawMessage `json:"id"`
+	Result  any             `json:"result,omitempty"`
+	Error   *jsonRPCError   `json:"error,omitempty"`
+}
+
+type mcpToolDef struct {
+	Name        string         `json:"name"`
+	Title       string         `json:"title,omitempty"`
+	Description string         `json:"description"`
+	Category    string         `json:"category,omitempty"` // builtin | data_tool | workflow
+	InputSchema map[string]any `json:"inputSchema"`
+	Annotations map[string]any `json:"annotations,omitempty"`
+}
+
+func sha256Hex(raw string) string {
+	sum := sha256.Sum256([]byte(raw))
+	return hex.EncodeToString(sum[:])
+}
+
+func (s *Server) authenticateMCP(c *gin.Context) (*mcpPrincipal, int, string) {
+	if !s.getSettingBool("mcp.enabled", true) {
+		return nil, http.StatusServiceUnavailable, "MCP 服务当前已在系统参数（mcp.enabled）中禁用"
+	}
+	rawToken := strings.TrimSpace(c.GetHeader("X-MCP-Token"))
+	if rawToken == "" {
+		authHeader := strings.TrimSpace(c.GetHeader("Authorization"))
+		if strings.HasPrefix(authHeader, "Bearer ") {
+			rawToken = strings.TrimSpace(strings.TrimPrefix(authHeader, "Bearer "))
+		}
+	}
+	if rawToken == "" {
+		return nil, http.StatusUnauthorized, "缺少 Authorization: Bearer <token> 或 X-MCP-Token 凭据"
+	}
+
+	// Path A: Scoped MCP Personal Access Token (wamcp_...)
+	if strings.HasPrefix(rawToken, mcpTokenPrefixIdentifier) {
+		hash := sha256Hex(rawToken)
+		var (
+			tokenID    int64
+			userID     int64
+			tokStatus  int
+			expiresAt  string
+			username   string
+			roleID     int64
+			userStatus int
+		)
+		err := s.db.QueryRow(
+			`SELECT t.id, t.user_id, t.status, t.expires_at, u.username, u.role_id, u.status
+			 FROM mcp_tokens t JOIN users u ON u.id = t.user_id
+			 WHERE t.token_hash = ?`, hash,
+		).Scan(&tokenID, &userID, &tokStatus, &expiresAt, &username, &roleID, &userStatus)
+		if errors.Is(err, sql.ErrNoRows) || err != nil {
+			return nil, http.StatusUnauthorized, "MCP 令牌无效或不存在"
+		}
+		if tokStatus != 1 {
+			return nil, http.StatusForbidden, "MCP 令牌已被吊销"
+		}
+		if userStatus != 1 {
+			return nil, http.StatusForbidden, "令牌关联账号已被禁用"
+		}
+		if strings.TrimSpace(expiresAt) != "" && expiresAt < nowStr() {
+			return nil, http.StatusForbidden, "MCP 令牌已过期"
+		}
+		_, _ = s.db.Exec(`UPDATE mcp_tokens SET last_used_at = ?, call_count = call_count + 1 WHERE id = ?`, nowStr(), tokenID)
+		perms, err := s.rolePermissions(roleID)
+		if err != nil {
+			return nil, http.StatusInternalServerError, "读取角色权限失败"
+		}
+		return &mcpPrincipal{
+			UserID:   userID,
+			RoleID:   roleID,
+			Username: username,
+			AuthMode: "mcp_token",
+			Perms:    perms,
+		}, http.StatusOK, ""
+	}
+
+	// Path B: Standard User Login JWT
+	claims, err := s.parseToken(rawToken)
+	if err != nil {
+		return nil, http.StatusUnauthorized, "登录令牌无效或已过期"
+	}
+	uid, err := strconv.ParseInt(claims.Subject, 10, 64)
+	if err != nil {
+		return nil, http.StatusUnauthorized, "令牌主体非法"
+	}
+	var userStatus int
+	var roleID int64
+	var uname string
+	if err := s.db.QueryRow(`SELECT username, role_id, status FROM users WHERE id = ?`, uid).Scan(&uname, &roleID, &userStatus); err != nil || userStatus != 1 {
+		return nil, http.StatusForbidden, "用户不存在或已禁用"
+	}
+	perms, err := s.rolePermissions(roleID)
+	if err != nil {
+		return nil, http.StatusInternalServerError, "读取角色权限失败"
+	}
+	return &mcpPrincipal{
+		UserID:   uid,
+		RoleID:   roleID,
+		Username: uname,
+		AuthMode: "jwt",
+		Perms:    perms,
+	}, http.StatusOK, ""
+}
+
+func (s *Server) recordMCPCall(p *mcpPrincipal, method, toolName, status, summary string, durationMs int64) {
+	if s.db == nil || p == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	_, _ = s.db.ExecContext(ctx,
+		`INSERT INTO mcp_call_logs(user_id, username, auth_mode, method, tool_name, status, duration_ms, summary, created_at)
+		 VALUES(?,?,?,?,?,?,?,?,?)`,
+		p.UserID, p.Username, p.AuthMode, truncateRunes(method, 64), truncateRunes(toolName, 128),
+		status, durationMs, truncateRunes(summary, 400), nowStr(),
+	)
+}
+
+// buildMCPToolsForPrincipal derives the caller-authorized MCP tool catalog dynamically
+// from the generated Frontend Workflow KB, Backend P1 Data Tools, and Read-Only SQL Guard.
+func (s *Server) buildMCPToolsForPrincipal(p *mcpPrincipal) []mcpToolDef {
+	tools := make([]mcpToolDef, 0, 32)
+	writeMode := strings.ToLower(s.getSettingString("mcp.write_mode", "direct"))
+
+	// 1) Built-in KB discovery tool
+	tools = append(tools, mcpToolDef{
+		Name:        "kb__search_workflows",
+		Title:       "检索已授权功能与工作流",
+		Category:    "builtin",
+		Description: "按关键字或动作类型（query/create/update/delete）检索当前账号已授权访问的后台页面与工作流定义。",
+		InputSchema: map[string]any{
+			"type":                 "object",
+			"additionalProperties": false,
+			"properties": map[string]any{
+				"query": map[string]any{"type": "string", "description": "可选：模块名、工作流名称或关键字"},
+				"crud":  map[string]any{"type": "string", "description": "可选：按操作类型过滤", "enum": []string{"query", "create", "update", "delete"}},
+			},
+		},
+		Annotations: map[string]any{"title": "检索工作流目录", "readOnlyHint": true, "destructiveHint": false},
+	})
+
+	// 2) Built-in Zero-Trust Guarded Read-Only SQL Query Tool
+	if s.dq != nil && hasPermission(p.Perms, "assistant:view") {
+		allowedTables := strings.Join(s.cfg.DataQueryAllowedTables, ", ")
+		tools = append(tools, mcpToolDef{
+			Name:     "data_query__readonly_sql",
+			Title:    "零信任守卫只读 SQL 查询",
+			Category: "builtin",
+			Description: fmt.Sprintf(
+				"对允许的业务事实表（%s）执行单条只读 SELECT 查询；自动经过表白名单、禁查列、敏感列脱敏、LIMIT 截断探测与问数审计。可先读取资源 webagent://kb/backend/schema 获取精确表结构与合法关联边。",
+				allowedTables,
+			),
+			InputSchema: map[string]any{
+				"type":                 "object",
+				"additionalProperties": false,
+				"required":             []string{"sql", "tables", "columns"},
+				"properties": map[string]any{
+					"sql":    map[string]any{"type": "string", "description": "单条只读 SELECT / WITH...SELECT 语句"},
+					"tables": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "SQL 涉及的真实表名数组"},
+					"columns": map[string]any{
+						"type":        "array",
+						"description": "SELECT 输出列顺序声明（name 与 SQL 别名一致，label 为中文名）",
+						"items": map[string]any{
+							"type":                 "object",
+							"additionalProperties": false,
+							"required":             []string{"name", "label"},
+							"properties": map[string]any{
+								"name":  map[string]any{"type": "string"},
+								"label": map[string]any{"type": "string"},
+							},
+						},
+					},
+					"title": map[string]any{"type": "string", "description": "可选：查询标题"},
+				},
+			},
+			Annotations: map[string]any{"title": "只读问数 SQL 执行", "readOnlyHint": true, "destructiveHint": false},
+		})
+	}
+
+	// 3) P1 Read-Only Data Tools from data-tools.json
+	if s.tools != nil && hasPermission(p.Perms, "assistant:view") {
+		for _, sp := range s.tools.List() {
+			if sp.Permission != "" && !hasPermission(p.Perms, sp.Permission) {
+				continue
+			}
+			props := make(map[string]any, len(sp.Parameters.Properties))
+			for k, prop := range sp.Parameters.Properties {
+				entry := map[string]any{
+					"type":        prop.Type,
+					"description": prop.Description,
+				}
+				if len(prop.Enum) > 0 {
+					entry["enum"] = prop.Enum
+				}
+				props[k] = entry
+			}
+			schema := map[string]any{
+				"type":                 "object",
+				"additionalProperties": false,
+				"properties":           props,
+			}
+			if len(sp.Parameters.Required) > 0 {
+				schema["required"] = sp.Parameters.Required
+			}
+			tools = append(tools, mcpToolDef{
+				Name:        "datatool__" + sp.Name,
+				Title:       sp.Title,
+				Category:    "data_tool",
+				Description: fmt.Sprintf("[P1 只读数据工具] %s", sp.Description),
+				InputSchema: schema,
+				Annotations: map[string]any{"title": sp.Title, "readOnlyHint": true, "destructiveHint": false},
+			})
+		}
+	}
+
+	// 4) Frontend Workflow KB tools (RBAC-filtered)
+	workflows, _ := s.loadFrontendWorkflowCatalog()
+	for _, wf := range workflows {
+		if wf.PagePermission != "" && !hasPermission(p.Perms, wf.PagePermission) {
+			continue
+		}
+		if wf.Crud != "query" {
+			// In direct mode, user must hold write permission; in approval mode, user with page view + assistant:view can submit approval!
+			hasWritePerm := wf.Permission != "" && hasPermission(p.Perms, wf.Permission)
+			canQueueApproval := writeMode == "approval" && hasPermission(p.Perms, "assistant:view")
+			if !hasWritePerm && !canQueueApproval {
+				continue
+			}
+		}
+		props := make(map[string]any, len(wf.ParamsSchema)+2)
+		required := make([]string, 0)
+		keys := make([]string, 0, len(wf.ParamsSchema))
+		for k := range wf.ParamsSchema {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			def := wf.ParamsSchema[k]
+			t := def.Type
+			if t == "" {
+				t = "string"
+			}
+			entry := map[string]any{
+				"type":        t,
+				"description": def.Description,
+			}
+			if len(def.Enum) > 0 {
+				entry["enum"] = def.Enum
+			}
+			if def.Format != "" {
+				entry["format"] = def.Format
+			}
+			props[k] = entry
+			if def.Required {
+				required = append(required, k)
+			}
+		}
+		if wf.Crud != "query" {
+			props["_execution_mode"] = map[string]any{
+				"type":        "string",
+				"enum":        []string{"direct", "approval"},
+				"description": "可选：direct=直接执行（需写权限）；approval=提交至审批中心人工复核后执行",
+			}
+			props["_reason"] = map[string]any{
+				"type":        "string",
+				"description": "可选：提交审批时的变更原因说明",
+			}
+		}
+		schema := map[string]any{
+			"type":                 "object",
+			"additionalProperties": false,
+			"properties":           props,
+		}
+		if len(required) > 0 {
+			schema["required"] = required
+		}
+		desc := fmt.Sprintf("[%s · %s] %s", wf.ModuleTitle, strings.ToUpper(wf.Crud), wf.Description)
+		tools = append(tools, mcpToolDef{
+			Name:        "workflow__" + wf.ID,
+			Title:       wf.Name,
+			Category:    "workflow",
+			Description: desc,
+			InputSchema: schema,
+			Annotations: map[string]any{
+				"title":           wf.Name,
+				"readOnlyHint":    wf.Crud == "query",
+				"destructiveHint": wf.Crud == "delete",
+			},
+		})
+	}
+	return tools
+}
+
+func mcpTextResult(text string, structured any, isError bool) gin.H {
+	out := gin.H{
+		"content": []gin.H{
+			{"type": "text", "text": text},
+		},
+		"isError": isError,
+	}
+	if structured != nil {
+		out["structuredContent"] = structured
+	}
+	return out
+}
+
+func (s *Server) dispatchMCPToolCall(ctx context.Context, p *mcpPrincipal, toolName string, args map[string]any) (any, string, string) {
+	if args == nil {
+		args = map[string]any{}
+	}
+
+	// 1) kb__search_workflows
+	if toolName == "kb__search_workflows" {
+		q := strings.ToLower(strings.TrimSpace(paramStr(args, "query")))
+		crudFilter := strings.ToLower(strings.TrimSpace(paramStr(args, "crud")))
+		workflows, _ := s.loadFrontendWorkflowCatalog()
+		matches := make([]gin.H, 0, 16)
+		for _, wf := range workflows {
+			if wf.PagePermission != "" && !hasPermission(p.Perms, wf.PagePermission) {
+				continue
+			}
+			if crudFilter != "" && wf.Crud != crudFilter {
+				continue
+			}
+			if q != "" {
+				hay := strings.ToLower(wf.ID + " " + wf.Name + " " + wf.Description + " " + wf.ModuleTitle + " " + strings.Join(wf.Keywords, " "))
+				if !strings.Contains(hay, q) {
+					continue
+				}
+			}
+			matches = append(matches, gin.H{
+				"workflowId":  wf.ID,
+				"mcpToolName": "workflow__" + wf.ID,
+				"name":        wf.Name,
+				"module":      wf.Module,
+				"moduleTitle": wf.ModuleTitle,
+				"routePath":   wf.RoutePath,
+				"crud":        wf.Crud,
+				"permission":  wf.Permission,
+				"description": wf.Description,
+			})
+		}
+		b, _ := json.MarshalIndent(matches, "", "  ")
+		return mcpTextResult(fmt.Sprintf("找到 %d 个已授权工作流：\n%s", len(matches), string(b)), gin.H{"items": matches}, false), "ok", fmt.Sprintf("命中 %d 个工作流", len(matches))
+	}
+
+	// 2) data_query__readonly_sql
+	if toolName == "data_query__readonly_sql" {
+		if s.dq == nil || !hasPermission(p.Perms, "assistant:view") {
+			return mcpTextResult("当前账号无权执行只读问数查询", nil, true), "forbidden", "缺少 assistant:view"
+		}
+		sqlDraft := paramStr(args, "sql")
+		title := paramStr(args, "title")
+		if title == "" {
+			title = "MCP 只读查询"
+		}
+		tables := make([]string, 0)
+		if rawTables, ok := args["tables"].([]any); ok {
+			for _, item := range rawTables {
+				if str := strings.TrimSpace(fmt.Sprint(item)); str != "" {
+					tables = append(tables, str)
+				}
+			}
+		}
+		cols := make([]dataquery.DataQueryColumn, 0)
+		if rawCols, ok := args["columns"].([]any); ok {
+			for _, item := range rawCols {
+				if m, ok := item.(map[string]any); ok {
+					cols = append(cols, dataquery.DataQueryColumn{
+						Name:  paramStr(m, "name"),
+						Label: paramStr(m, "label"),
+					})
+				}
+			}
+		}
+		started := time.Now()
+		res, xerr := s.dq.Execute(ctx, dataquery.DataQueryInput{
+			Question:    "[MCP] " + title,
+			SQLDraft:    sqlDraft,
+			Tables:      tables,
+			Columns:     cols,
+			Title:       title,
+			DisplayMode: "table",
+		})
+		audit := composeAudit{
+			ConversationID: 0,
+			UserID:         p.UserID,
+			Question:       "[mcp:data_query] " + title,
+			SQLDraft:       sqlDraft,
+		}
+		if xerr != nil {
+			audit.ExecutedSQL = xerr.ExecutedSQL
+			audit.GuardStatus = xerr.GuardStatus
+			if audit.GuardStatus == "" {
+				audit.GuardStatus = "rejected"
+			}
+			audit.ErrorText = xerr.Message
+			audit.DurationMs = time.Since(started).Milliseconds()
+			s.insertAudit(audit)
+			return mcpTextResult("只读 SQL 守卫拒绝或执行失败："+xerr.Message, nil, true), "error", xerr.Code + ": " + xerr.Message
+		}
+		audit.ExecutedSQL = res.ExecutedSQL
+		audit.GuardStatus = "ok"
+		audit.RowCount = int64(res.Total)
+		audit.Truncated = res.Truncated
+		audit.DurationMs = time.Since(started).Milliseconds()
+		s.insertAudit(audit)
+		structured := gin.H{
+			"title":     res.Title,
+			"columns":   res.Columns,
+			"rows":      res.Rows,
+			"total":     res.Total,
+			"truncated": res.Truncated,
+		}
+		text := dataquery.RenderText(res.Columns, res.Rows)
+		return mcpTextResult(fmt.Sprintf("%s（共 %d 行）：\n%s", res.Title, res.Total, text), structured, false), "ok", fmt.Sprintf("返回 %d 行", res.Total)
+	}
+
+	// 3) datatool__<name>
+	if strings.HasPrefix(toolName, "datatool__") {
+		if s.tools == nil || !hasPermission(p.Perms, "assistant:view") {
+			return mcpTextResult("数据工具执行器不可用或无权限", nil, true), "forbidden", "不可用或无权限"
+		}
+		rawName := strings.TrimPrefix(toolName, "datatool__")
+		spec, found := s.tools.Lookup(rawName)
+		if !found {
+			return mcpTextResult("未注册的数据工具："+rawName, nil, true), "error", "未注册工具"
+		}
+		if spec.Permission != "" && !hasPermission(p.Perms, spec.Permission) {
+			return mcpTextResult("当前账号缺少工具所需权限："+spec.Permission, nil, true), "forbidden", "缺少 " + spec.Permission
+		}
+		started := time.Now()
+		res, xerr := s.tools.Execute(ctx, rawName, args)
+		argsJSON, _ := json.Marshal(args)
+		audit := composeAudit{
+			ConversationID: 0,
+			UserID:         p.UserID,
+			Question:       "[mcp:datatool:" + rawName + "]",
+			SQLDraft:       fmt.Sprintf("TOOL %s(%s)", rawName, string(argsJSON)),
+		}
+		if xerr != nil {
+			audit.ExecutedSQL = xerr.ExecutedSQL
+			audit.GuardStatus = xerr.GuardStatus
+			audit.ErrorText = xerr.Message
+			audit.DurationMs = time.Since(started).Milliseconds()
+			s.insertAudit(audit)
+			return mcpTextResult("数据工具执行失败："+xerr.Message, nil, true), "error", xerr.Message
+		}
+		audit.ExecutedSQL = res.Query.ExecutedSQL
+		audit.GuardStatus = "ok"
+		audit.RowCount = int64(res.Query.Total)
+		audit.Truncated = res.Query.Truncated
+		audit.DurationMs = time.Since(started).Milliseconds()
+		s.insertAudit(audit)
+		b, _ := json.MarshalIndent(res.Metrics, "", "  ")
+		return mcpTextResult(fmt.Sprintf("%s：\n%s", res.Title, string(b)), gin.H{"tool": res.Tool, "metrics": res.Metrics}, false), "ok", fmt.Sprintf("返回 %d 组指标", len(res.Metrics))
+	}
+
+	// 4) workflow__<workflow_id>
+	if strings.HasPrefix(toolName, "workflow__") {
+		wfID := strings.TrimPrefix(toolName, "workflow__")
+		_, catalog := s.loadFrontendWorkflowCatalog()
+		wf, found := catalog[wfID]
+		if !found {
+			return mcpTextResult("未注册的工作流："+wfID, nil, true), "error", "未注册工作流"
+		}
+		if wf.PagePermission != "" && !hasPermission(p.Perms, wf.PagePermission) {
+			return mcpTextResult("当前账号无权访问模块："+wf.PagePermission, nil, true), "forbidden", "缺少 " + wf.PagePermission
+		}
+
+		cleanParams := make(map[string]any, len(args))
+		for k, v := range args {
+			if k != "_execution_mode" && k != "_reason" {
+				cleanParams[k] = v
+			}
+		}
+		modeReq := strings.ToLower(paramStr(args, "_execution_mode"))
+		reason := paramStr(args, "_reason")
+		globalWriteMode := strings.ToLower(s.getSettingString("mcp.write_mode", "direct"))
+		requireDeleteApproval := wf.Crud == "delete" && s.getSettingBool("assistant.require_approval_on_delete", false)
+		hasWritePerm := wf.Crud == "query" || (wf.Permission != "" && hasPermission(p.Perms, wf.Permission))
+
+		if wf.Crud != "query" && (modeReq == "approval" || globalWriteMode == "approval" || requireDeleteApproval || (!hasWritePerm && modeReq == "approval")) {
+			ticket, err := s.enqueueApproval(p.UserID, p.Username, "mcp", wf, cleanParams, reason)
+			if err != nil {
+				return mcpTextResult("提交审批单失败："+err.Error(), nil, true), "error", err.Error()
+			}
+			msg := fmt.Sprintf("写工作流「%s」已按治理策略转入审批中心（审批单 #%d，风险等级：%s），待审批通过后自动执行。", wf.Name, ticket.ID, ticket.RiskLevel)
+			return mcpTextResult(msg, gin.H{"queuedApproval": true, "approval": ticket}, false), "approval_queued", fmt.Sprintf("审批单 #%d", ticket.ID)
+		}
+
+		hres, _, err := s.executeHeadlessWorkflow(ctx, p.UserID, p.RoleID, wfID, cleanParams)
+		if err != nil {
+			return mcpTextResult("工作流执行失败："+err.Error(), nil, true), "error", err.Error()
+		}
+		b, _ := json.MarshalIndent(hres.Data, "", "  ")
+		text := hres.Message
+		if len(b) > 0 && string(b) != "null" {
+			text += "\n" + string(b)
+		}
+		return mcpTextResult(text, hres, false), "ok", hres.Message
+	}
+
+	return mcpTextResult("未知的 MCP 工具："+toolName, nil, true), "error", "未知工具"
+}
+
+func (s *Server) listMCPResources() []gin.H {
+	return []gin.H{
+		{
+			"uri":         "webagent://kb/frontend/catalog",
+			"name":        "已授权前端模块与工作流知识库",
+			"description": "当前账号可见的后台页面、路由、动作与参数化工作流目录（按 RBAC 自动裁剪）",
+			"mimeType":    "application/json",
+		},
+		{
+			"uri":         "webagent://kb/backend/schema",
+			"name":        "后端业务数据库 Schema 与合法关联边",
+			"description": "可用于只读 SQL 问数的事实表、列类型、中文注释与合法 JOIN 关联边（join_edges）",
+			"mimeType":    "application/json",
+		},
+		{
+			"uri":         "webagent://kb/tools/catalog",
+			"name":        "P1 只读数据工具目录",
+			"description": "data_tool_catalog.json 声明的参数化只读指标工具清单",
+			"mimeType":    "application/json",
+		},
+		{
+			"uri":         "webagent://contracts/assistant-stream",
+			"name":        "WebAgent 统一流核心契约",
+			"description": "assistant-stream JSON Schema 契约快照",
+			"mimeType":    "application/json",
+		},
+	}
+}
+
+func (s *Server) readMCPResource(p *mcpPrincipal, uri string) (string, error) {
+	switch uri {
+	case "webagent://kb/frontend/catalog":
+		workflows, _ := s.loadFrontendWorkflowCatalog()
+		filtered := make([]kbWorkflowSpec, 0, len(workflows))
+		for _, wf := range workflows {
+			if wf.PagePermission != "" && !hasPermission(p.Perms, wf.PagePermission) {
+				continue
+			}
+			filtered = append(filtered, wf)
+		}
+		b, _ := json.MarshalIndent(gin.H{"workflows": filtered, "total": len(filtered)}, "", "  ")
+		return string(b), nil
+
+	case "webagent://kb/backend/schema":
+		metaPath := filepath.Join(s.cfg.BackendKBDir, "metadata.json")
+		metaRaw, err := os.ReadFile(metaPath)
+		if err != nil {
+			return "", errors.New("后端知识库 metadata.json 不可读")
+		}
+		var meta map[string]any
+		_ = json.Unmarshal(metaRaw, &meta)
+		modules := make([]any, 0)
+		modDir := filepath.Join(s.cfg.BackendKBDir, "modules")
+		if entries, err := os.ReadDir(modDir); err == nil {
+			for _, e := range entries {
+				if !e.IsDir() && strings.HasSuffix(e.Name(), ".json") {
+					if mraw, err := os.ReadFile(filepath.Join(modDir, e.Name())); err == nil {
+						var mdoc any
+						if json.Unmarshal(mraw, &mdoc) == nil {
+							modules = append(modules, mdoc)
+						}
+					}
+				}
+			}
+		}
+		b, _ := json.MarshalIndent(gin.H{"metadata": meta, "modules": modules}, "", "  ")
+		return string(b), nil
+
+	case "webagent://kb/tools/catalog":
+		raw, err := os.ReadFile(filepath.Join(s.cfg.BackendKBDir, "tools", "data_tool_catalog.json"))
+		if err != nil {
+			return "", errors.New("数据工具目录文件不存在")
+		}
+		return string(raw), nil
+
+	case "webagent://contracts/assistant-stream":
+		raw, err := os.ReadFile(filepath.Join(s.cfg.ContractsDir, "assistant-stream.schema.json"))
+		if err != nil {
+			return "", errors.New("统一流契约文件不存在")
+		}
+		return string(raw), nil
+
+	default:
+		return "", fmt.Errorf("未知资源 URI：%s", uri)
+	}
+}
+
+func (s *Server) listMCPPrompts() []gin.H {
+	return []gin.H{
+		{
+			"name":        "bi_sql_analyst",
+			"description": "注入后端业务表 Schema、中文注释与合法 JOIN 关联边，辅助外部模型编写零幻觉只读 SQL",
+			"arguments": []gin.H{
+				{"name": "question", "description": "需要分析的业务数据问题", "required": true},
+			},
+		},
+		{
+			"name":        "console_operator",
+			"description": "注入当前账号已授权工作流清单与写操作审批治理策略，辅助外部模型安全执行后台运维操作",
+			"arguments": []gin.H{
+				{"name": "goal", "description": "期望完成的后台管理任务", "required": true},
+			},
+		},
+	}
+}
+
+func (s *Server) handleSingleJSONRPC(ctx context.Context, p *mcpPrincipal, req jsonRPCRequest) *jsonRPCResponse {
+	isNotification := len(req.ID) == 0 || string(req.ID) == "null"
+	respondResult := func(res any) *jsonRPCResponse {
+		if isNotification {
+			return nil
+		}
+		return &jsonRPCResponse{JSONRPC: "2.0", ID: req.ID, Result: res}
+	}
+	respondErr := func(code int, msg string) *jsonRPCResponse {
+		if isNotification {
+			return nil
+		}
+		return &jsonRPCResponse{JSONRPC: "2.0", ID: req.ID, Error: &jsonRPCError{Code: code, Message: msg}}
+	}
+
+	if req.JSONRPC != "" && req.JSONRPC != "2.0" {
+		return respondErr(-32600, "jsonrpc 版本必须为 2.0")
+	}
+
+	switch req.Method {
+	case "initialize":
+		var params struct {
+			ProtocolVersion string `json:"protocolVersion"`
+		}
+		_ = json.Unmarshal(req.Params, &params)
+		proto := mcpDefaultProtocol
+		if params.ProtocolVersion == "2024-11-05" || params.ProtocolVersion == "2025-03-26" {
+			proto = params.ProtocolVersion
+		}
+		return respondResult(gin.H{
+			"protocolVersion": proto,
+			"capabilities": gin.H{
+				"tools":     gin.H{"listChanged": false},
+				"resources": gin.H{"subscribe": false, "listChanged": false},
+				"prompts":   gin.H{"listChanged": false},
+			},
+			"serverInfo": gin.H{
+				"name":    mcpServerName,
+				"version": mcpServerVersion,
+			},
+			"instructions": "WebAgent Console MCP Server：所有工具与资源均受当前认证账号的 RBAC 权限、只读 SQL 守卫与审批策略保护。",
+		})
+
+	case "notifications/initialized", "notifications/cancelled":
+		return nil
+
+	case "ping":
+		return respondResult(gin.H{})
+
+	case "tools/list":
+		tools := s.buildMCPToolsForPrincipal(p)
+		wireTools := make([]gin.H, 0, len(tools))
+		for _, t := range tools {
+			wireTools = append(wireTools, gin.H{
+				"name":        t.Name,
+				"description": t.Description,
+				"inputSchema": t.InputSchema,
+				"annotations": t.Annotations,
+			})
+		}
+		return respondResult(gin.H{"tools": wireTools})
+
+	case "tools/call":
+		started := time.Now()
+		var params struct {
+			Name      string         `json:"name"`
+			Arguments map[string]any `json:"arguments"`
+		}
+		if err := json.Unmarshal(req.Params, &params); err != nil || strings.TrimSpace(params.Name) == "" {
+			return respondErr(-32602, "tools/call 缺少有效的 name 参数")
+		}
+		res, status, summary := s.dispatchMCPToolCall(ctx, p, strings.TrimSpace(params.Name), params.Arguments)
+		s.recordMCPCall(p, "tools/call", params.Name, status, summary, time.Since(started).Milliseconds())
+		return respondResult(res)
+
+	case "resources/list":
+		return respondResult(gin.H{"resources": s.listMCPResources()})
+
+	case "resources/read":
+		started := time.Now()
+		var params struct {
+			URI string `json:"uri"`
+		}
+		if err := json.Unmarshal(req.Params, &params); err != nil || strings.TrimSpace(params.URI) == "" {
+			return respondErr(-32602, "resources/read 缺少 uri 参数")
+		}
+		text, err := s.readMCPResource(p, strings.TrimSpace(params.URI))
+		if err != nil {
+			s.recordMCPCall(p, "resources/read", params.URI, "error", err.Error(), time.Since(started).Milliseconds())
+			return respondErr(-32602, err.Error())
+		}
+		s.recordMCPCall(p, "resources/read", params.URI, "ok", "读取资源成功", time.Since(started).Milliseconds())
+		return respondResult(gin.H{
+			"contents": []gin.H{
+				{
+					"uri":      params.URI,
+					"mimeType": "application/json",
+					"text":     text,
+				},
+			},
+		})
+
+	case "prompts/list":
+		return respondResult(gin.H{"prompts": s.listMCPPrompts()})
+
+	case "prompts/get":
+		var params struct {
+			Name      string            `json:"name"`
+			Arguments map[string]string `json:"arguments"`
+		}
+		if err := json.Unmarshal(req.Params, &params); err != nil || strings.TrimSpace(params.Name) == "" {
+			return respondErr(-32602, "prompts/get 缺少 name 参数")
+		}
+		switch params.Name {
+		case "bi_sql_analyst":
+			schemaJSON, _ := s.readMCPResource(p, "webagent://kb/backend/schema")
+			q := params.Arguments["question"]
+			promptText := fmt.Sprintf(
+				"你是当前平台的零信任数据分析助手。请严格基于以下后端数据库 Schema 与 join_edges 编写单条只读 SELECT 语句，并调用 `data_query__readonly_sql` 工具获取脱敏数据结果。\n\n【后端数据库 Schema】\n%s\n\n【用户分析问题】\n%s",
+				schemaJSON, q,
+			)
+			return respondResult(gin.H{
+				"description": "零幻觉只读 SQL 问数分析提示词",
+				"messages": []gin.H{
+					{"role": "user", "content": gin.H{"type": "text", "text": promptText}},
+				},
+			})
+		case "console_operator":
+			catJSON, _ := s.readMCPResource(p, "webagent://kb/frontend/catalog")
+			goal := params.Arguments["goal"]
+			writeMode := s.getSettingString("mcp.write_mode", "direct")
+			promptText := fmt.Sprintf(
+				"你是当前管理后台的受控操作助手（当前写策略 mcp.write_mode=%s）。请从以下已授权工作流中选择合适的 `workflow__*` 工具完成任务；对高风险变更可传入 `_execution_mode=\"approval\"` 提交审批。\n\n【已授权工作流目录】\n%s\n\n【目标任务】\n%s",
+				writeMode, catJSON, goal,
+			)
+			return respondResult(gin.H{
+				"description": "受控后台运维操作提示词",
+				"messages": []gin.H{
+					{"role": "user", "content": gin.H{"type": "text", "text": promptText}},
+				},
+			})
+		default:
+			return respondErr(-32602, "未知提示词模板："+params.Name)
+		}
+
+	default:
+		return respondErr(-32601, "不支持的 JSON-RPC 方法："+req.Method)
+	}
+}
+
+// mcpEndpoint serves the Streamable HTTP MCP transport (GET discovery + POST JSON-RPC 2.0).
+func (s *Server) mcpEndpoint(c *gin.Context) {
+	if c.Request.Method == http.MethodGet {
+		c.JSON(http.StatusOK, gin.H{
+			"name":             mcpServerName,
+			"version":          mcpServerVersion,
+			"transport":        "streamable-http",
+			"protocolVersions": []string{"2024-11-05", "2025-03-26"},
+			"enabled":          s.getSettingBool("mcp.enabled", true),
+			"auth":             []string{"Authorization: Bearer <mcp_token|jwt>", "X-MCP-Token: <mcp_token>"},
+		})
+		return
+	}
+
+	principal, status, errMsg := s.authenticateMCP(c)
+	if principal == nil {
+		c.JSON(status, jsonRPCResponse{
+			JSONRPC: "2.0",
+			ID:      json.RawMessage("null"),
+			Error:   &jsonRPCError{Code: -32001, Message: errMsg},
+		})
+		return
+	}
+
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 2<<20)
+	raw, err := io.ReadAll(c.Request.Body)
+	if err != nil || len(strings.TrimSpace(string(raw))) == 0 {
+		c.JSON(http.StatusBadRequest, jsonRPCResponse{
+			JSONRPC: "2.0",
+			ID:      json.RawMessage("null"),
+			Error:   &jsonRPCError{Code: -32700, Message: "JSON-RPC 请求体为空或读取失败"},
+		})
+		return
+	}
+
+	trimmed := strings.TrimSpace(string(raw))
+	if strings.HasPrefix(trimmed, "[") {
+		var batch []jsonRPCRequest
+		if err := json.Unmarshal(raw, &batch); err != nil || len(batch) == 0 {
+			c.JSON(http.StatusOK, jsonRPCResponse{
+				JSONRPC: "2.0",
+				ID:      json.RawMessage("null"),
+				Error:   &jsonRPCError{Code: -32700, Message: "JSON-RPC 批量请求解析失败"},
+			})
+			return
+		}
+		responses := make([]*jsonRPCResponse, 0, len(batch))
+		for _, item := range batch {
+			if resp := s.handleSingleJSONRPC(c.Request.Context(), principal, item); resp != nil {
+				responses = append(responses, resp)
+			}
+		}
+		if len(responses) == 0 {
+			c.Status(http.StatusAccepted)
+			return
+		}
+		c.JSON(http.StatusOK, responses)
+		return
+	}
+
+	var single jsonRPCRequest
+	if err := json.Unmarshal(raw, &single); err != nil || single.Method == "" {
+		c.JSON(http.StatusOK, jsonRPCResponse{
+			JSONRPC: "2.0",
+			ID:      json.RawMessage("null"),
+			Error:   &jsonRPCError{Code: -32700, Message: "JSON-RPC 请求不是合法对象或缺少 method"},
+		})
+		return
+	}
+	resp := s.handleSingleJSONRPC(c.Request.Context(), principal, single)
+	if resp == nil {
+		c.Status(http.StatusAccepted)
+		return
+	}
+	c.JSON(http.StatusOK, resp)
+}
+
+// ── MCP Console Management Endpoints (/api/mcp/*) ───────────────────────────
+
+func (s *Server) mcpOverview(c *gin.Context) {
+	perms, err := s.rolePermissions(currentRoleID(c))
+	if err != nil {
+		fail(c, http.StatusInternalServerError, "读取角色权限失败")
+		return
+	}
+	principal := &mcpPrincipal{
+		UserID:   currentUserID(c),
+		RoleID:   currentRoleID(c),
+		Username: currentUsername(c),
+		AuthMode: "jwt",
+		Perms:    perms,
+	}
+	tools := s.buildMCPToolsForPrincipal(principal)
+	wfTools, dataTools, builtinTools := 0, 0, 0
+	for _, t := range tools {
+		switch t.Category {
+		case "workflow":
+			wfTools++
+		case "data_tool":
+			dataTools++
+		default:
+			builtinTools++
+		}
+	}
+	var tokenCount, callCount int
+	_ = s.db.QueryRow(`SELECT COUNT(*) FROM mcp_tokens WHERE status = 1`).Scan(&tokenCount)
+	_ = s.db.QueryRow(`SELECT COUNT(*) FROM mcp_call_logs`).Scan(&callCount)
+
+	ok(c, gin.H{
+		"serverName":      mcpServerName,
+		"serverVersion":   mcpServerVersion,
+		"protocolVersion": mcpDefaultProtocol,
+		"endpointPath":    "/api/mcp",
+		"enabled":         s.getSettingBool("mcp.enabled", true),
+		"writeMode":       s.getSettingString("mcp.write_mode", "direct"),
+		"counts": gin.H{
+			"totalTools":    len(tools),
+			"workflowTools": wfTools,
+			"dataTools":     dataTools,
+			"builtinTools":  builtinTools,
+			"resources":     len(s.listMCPResources()),
+			"prompts":       len(s.listMCPPrompts()),
+			"activeTokens":  tokenCount,
+			"totalCalls":    callCount,
+		},
+		"tools":     tools,
+		"resources": s.listMCPResources(),
+		"prompts":   s.listMCPPrompts(),
+	})
+}
+
+type mcpTokenItem struct {
+	ID          int64  `json:"id"`
+	Name        string `json:"name"`
+	TokenPrefix string `json:"tokenPrefix"`
+	UserID      int64  `json:"userId"`
+	Username    string `json:"username"`
+	RoleName    string `json:"roleName"`
+	Status      int    `json:"status"`
+	CallCount   int64  `json:"callCount"`
+	LastUsedAt  string `json:"lastUsedAt"`
+	ExpiresAt   string `json:"expiresAt"`
+	CreatedAt   string `json:"createdAt"`
+}
+
+func (s *Server) listMCPTokens(c *gin.Context) {
+	perms, _ := s.rolePermissions(currentRoleID(c))
+	isAdmin := hasPermission(perms, "mcp:manage")
+	where := "1=1"
+	args := make([]any, 0, 1)
+	if !isAdmin {
+		where = "t.user_id = ?"
+		args = append(args, currentUserID(c))
+	}
+	rows, err := s.db.Query(
+		`SELECT t.id, t.name, t.token_prefix, t.user_id, COALESCE(u.username,''), COALESCE(r.name,''),
+			t.status, t.call_count, t.last_used_at, t.expires_at, t.created_at
+		 FROM mcp_tokens t
+		 LEFT JOIN users u ON u.id = t.user_id
+		 LEFT JOIN roles r ON r.id = u.role_id
+		 WHERE `+where+` ORDER BY t.id DESC`, args...,
+	)
+	if err != nil {
+		fail(c, http.StatusInternalServerError, "查询 MCP 令牌失败")
+		return
+	}
+	defer rows.Close()
+	items := make([]mcpTokenItem, 0)
+	for rows.Next() {
+		var it mcpTokenItem
+		if rows.Scan(&it.ID, &it.Name, &it.TokenPrefix, &it.UserID, &it.Username, &it.RoleName, &it.Status, &it.CallCount, &it.LastUsedAt, &it.ExpiresAt, &it.CreatedAt) == nil {
+			items = append(items, it)
+		}
+	}
+	ok(c, gin.H{"items": items})
+}
+
+type createMCPTokenRequest struct {
+	Name          string `json:"name"`
+	ExpiresInDays int    `json:"expiresInDays"`
+}
+
+func (s *Server) createMCPToken(c *gin.Context) {
+	var req createMCPTokenRequest
+	if err := decodeStrict(c, &req); err != nil {
+		fail(c, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
+	req.Name = strings.TrimSpace(req.Name)
+	if req.Name == "" {
+		fail(c, http.StatusUnprocessableEntity, "令牌名称不能为空")
+		return
+	}
+	if len([]rune(req.Name)) > 64 {
+		fail(c, http.StatusUnprocessableEntity, "令牌名称过长（最多 64 字）")
+		return
+	}
+	buf := make([]byte, 24)
+	if _, err := rand.Read(buf); err != nil {
+		fail(c, http.StatusInternalServerError, "生成随机密钥失败")
+		return
+	}
+	plain := mcpTokenPrefixIdentifier + hex.EncodeToString(buf)
+	prefix := plain[:14] + "…"
+	hash := sha256Hex(plain)
+	expiresAt := ""
+	if req.ExpiresInDays > 0 && req.ExpiresInDays <= 3650 {
+		expiresAt = time.Now().UTC().AddDate(0, 0, req.ExpiresInDays).Format("2006-01-02 15:04:05")
+	}
+	now := nowStr()
+	res, err := s.db.Exec(
+		`INSERT INTO mcp_tokens(name,token_prefix,token_hash,user_id,status,last_used_at,call_count,expires_at,created_at)
+		 VALUES(?,?,?,?,1,'',0,?,?)`,
+		req.Name, prefix, hash, currentUserID(c), expiresAt, now,
+	)
+	if err != nil {
+		fail(c, http.StatusInternalServerError, "保存 MCP 令牌失败")
+		return
+	}
+	id, _ := res.LastInsertId()
+	ok(c, gin.H{
+		"id":          id,
+		"name":        req.Name,
+		"token":       plain,
+		"tokenPrefix": prefix,
+		"expiresAt":   expiresAt,
+		"createdAt":   now,
+	})
+}
+
+func (s *Server) deleteMCPToken(c *gin.Context) {
+	id, valid := pathID(c)
+	if !valid {
+		fail(c, http.StatusUnprocessableEntity, "令牌 ID 非法")
+		return
+	}
+	res, err := s.db.Exec(`DELETE FROM mcp_tokens WHERE id = ?`, id)
+	if err != nil {
+		fail(c, http.StatusInternalServerError, "删除 MCP 令牌失败")
+		return
+	}
+	affected, _ := res.RowsAffected()
+	if affected == 0 {
+		fail(c, http.StatusNotFound, "MCP 令牌不存在")
+		return
+	}
+	ok(c, gin.H{"deleted": 1})
+}
+
+type mcpCallLogItem struct {
+	ID         int64  `json:"id"`
+	UserID     int64  `json:"userId"`
+	Username   string `json:"username"`
+	AuthMode   string `json:"authMode"`
+	Method     string `json:"method"`
+	ToolName   string `json:"toolName"`
+	Status     string `json:"status"`
+	DurationMs int64  `json:"durationMs"`
+	Summary    string `json:"summary"`
+	CreatedAt  string `json:"createdAt"`
+}
+
+func (s *Server) listMCPCallLogs(c *gin.Context) {
+	page := queryInt(c, "page", 1, 1, 100000)
+	pageSize := queryInt(c, "pageSize", 10, 1, 100)
+	where := "1=1"
+	args := make([]any, 0, 4)
+	if kw := strings.TrimSpace(c.Query("keyword")); kw != "" {
+		where += " AND (tool_name LIKE ? OR username LIKE ? OR summary LIKE ?)"
+		like := "%" + kw + "%"
+		args = append(args, like, like, like)
+	}
+	if st := strings.TrimSpace(c.Query("status")); st != "" {
+		where += " AND status = ?"
+		args = append(args, st)
+	}
+	var total int
+	_ = s.db.QueryRow(`SELECT COUNT(*) FROM mcp_call_logs WHERE `+where, args...).Scan(&total)
+	qArgs := append(append([]any{}, args...), pageSize, (page-1)*pageSize)
+	rows, err := s.db.Query(
+		`SELECT id, user_id, username, auth_mode, method, tool_name, status, duration_ms, summary, created_at
+		 FROM mcp_call_logs WHERE `+where+` ORDER BY id DESC LIMIT ? OFFSET ?`, qArgs...,
+	)
+	if err != nil {
+		fail(c, http.StatusInternalServerError, "查询 MCP 调用日志失败")
+		return
+	}
+	defer rows.Close()
+	items := make([]mcpCallLogItem, 0)
+	for rows.Next() {
+		var it mcpCallLogItem
+		if rows.Scan(&it.ID, &it.UserID, &it.Username, &it.AuthMode, &it.Method, &it.ToolName, &it.Status, &it.DurationMs, &it.Summary, &it.CreatedAt) == nil {
+			items = append(items, it)
+		}
+	}
+	ok(c, gin.H{"items": items, "total": total, "page": page, "pageSize": pageSize})
+}

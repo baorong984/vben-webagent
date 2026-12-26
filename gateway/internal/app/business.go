@@ -26,6 +26,7 @@ type customerItem struct {
 	Region       string `json:"region"`
 	ContactPhone string `json:"contactPhone"`
 	TicketCount  int    `json:"ticketCount"`
+	OrderCount   int    `json:"orderCount"`
 }
 
 type customerInput struct {
@@ -78,7 +79,8 @@ func (s *Server) listCustomers(c *gin.Context) {
 	queryArgs := append(append([]any{}, args...), pageSize, (page-1)*pageSize)
 	rows, err := s.bizDB.Query(
 		`SELECT c.id, c.name, c.region, COALESCE(c.contact_phone,''),
-			(SELECT COUNT(*) FROM demo_tickets t WHERE t.customer_id = c.id) AS ticket_count
+			(SELECT COUNT(*) FROM demo_tickets t WHERE t.customer_id = c.id) AS ticket_count,
+			(SELECT COUNT(*) FROM demo_orders o WHERE o.customer_id = c.id) AS order_count
 		 FROM demo_customers c WHERE `+where+` ORDER BY c.id ASC LIMIT ? OFFSET ?`, queryArgs...)
 	if err != nil {
 		fail(c, http.StatusInternalServerError, "查询客户失败")
@@ -88,7 +90,7 @@ func (s *Server) listCustomers(c *gin.Context) {
 	items := make([]customerItem, 0)
 	for rows.Next() {
 		var it customerItem
-		if err := rows.Scan(&it.ID, &it.Name, &it.Region, &it.ContactPhone, &it.TicketCount); err != nil {
+		if err := rows.Scan(&it.ID, &it.Name, &it.Region, &it.ContactPhone, &it.TicketCount, &it.OrderCount); err != nil {
 			fail(c, http.StatusInternalServerError, "查询客户失败")
 			return
 		}
@@ -173,6 +175,11 @@ func (s *Server) deleteCustomer(c *gin.Context) {
 	}
 	if tickets > 0 {
 		fail(c, http.StatusUnprocessableEntity, "该客户下仍有关联工单，无法删除")
+		return
+	}
+	var orders int
+	if err := s.bizDB.QueryRow(`SELECT COUNT(*) FROM demo_orders WHERE customer_id = ?`, id).Scan(&orders); err == nil && orders > 0 {
+		fail(c, http.StatusUnprocessableEntity, "该客户下仍有关联订单，无法删除")
 		return
 	}
 	if _, err := s.bizDB.Exec(`DELETE FROM demo_customers WHERE id = ?`, id); err != nil {

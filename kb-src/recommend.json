@@ -12,6 +12,12 @@
       "label": "统计各状态工单数量",
       "question": "查一下各状态工单数量，并按状态画柱状图",
       "permission": "assistant:view"
+    },
+    {
+      "id": "order-region-stats",
+      "label": "各区域合同签约额排行",
+      "question": "查一下各区域客户的合同订单签约总金额排行",
+      "permission": "biz:order:view"
     }
   ]
 }

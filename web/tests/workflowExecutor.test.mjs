@@ -214,7 +214,7 @@ test('executeWorkflow falls back to DOM executor and honors abort', async () => 
 
 test('all registered write workflows declare execution permissions and all placeholders exist in schema', () => {
   const modules = listAllModules();
-  assert.equal(modules.length, 16);
+  assert.equal(modules.length, 21);
   let workflowCount = 0;
   for (const mod of modules) {
     for (const wf of mod.workflows || []) {
@@ -232,7 +232,7 @@ test('all registered write workflows declare execution permissions and all place
       }
     }
   }
-  assert.equal(workflowCount, 64);
+  assert.equal(workflowCount, 82);
   const found = resolveWorkflow('tickets__create');
   assert.equal(found?.module.module, 'tickets');
   assert.equal(found?.workflow.permission, 'biz:ticket:manage');

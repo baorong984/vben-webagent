@@ -129,6 +129,109 @@
           "comment": "创建日期"
         }
       ]
+    },
+    {
+      "name": "demo_orders",
+      "comment": "演示合同订单事实表",
+      "primary_key": [
+        "id"
+      ],
+      "unique_keys": [
+        {
+          "name": "uk_demo_orders_no",
+          "columns": [
+            "order_no"
+          ]
+        }
+      ],
+      "indexes": [
+        {
+          "name": "idx_demo_orders_customer",
+          "columns": [
+            "customer_id"
+          ]
+        },
+        {
+          "name": "idx_demo_orders_status",
+          "columns": [
+            "status"
+          ]
+        }
+      ],
+      "columns": [
+        {
+          "name": "id",
+          "type": "BIGINT",
+          "nullable": false,
+          "auto_increment": true,
+          "default": null,
+          "comment": "订单ID"
+        },
+        {
+          "name": "order_no",
+          "type": "VARCHAR(32)",
+          "nullable": false,
+          "default": null,
+          "comment": "合同订单编号"
+        },
+        {
+          "name": "customer_id",
+          "type": "BIGINT",
+          "nullable": false,
+          "default": null,
+          "comment": "所属客户ID（关联 demo_customers.id）"
+        },
+        {
+          "name": "title",
+          "type": "VARCHAR(128)",
+          "nullable": false,
+          "default": null,
+          "comment": "合同订单标题"
+        },
+        {
+          "name": "product_type",
+          "type": "VARCHAR(32)",
+          "nullable": false,
+          "default": null,
+          "comment": "产品类型：标准版 / 企业版 / 私有化部署"
+        },
+        {
+          "name": "status",
+          "type": "VARCHAR(16)",
+          "nullable": false,
+          "default": null,
+          "comment": "订单状态：pending / paid / delivering / completed / cancelled"
+        },
+        {
+          "name": "amount",
+          "type": "DECIMAL(12,2)",
+          "nullable": false,
+          "default": null,
+          "comment": "签约金额（元）"
+        },
+        {
+          "name": "owner_name",
+          "type": "VARCHAR(32)",
+          "nullable": false,
+          "default": null,
+          "comment": "签约负责人"
+        },
+        {
+          "name": "contact_phone",
+          "type": "VARCHAR(32)",
+          "nullable": true,
+          "default": null,
+          "comment": "客户联系电话",
+          "mask": true
+        },
+        {
+          "name": "signed_date",
+          "type": "DATE",
+          "nullable": false,
+          "default": null,
+          "comment": "签约日期"
+        }
+      ]
     }
   ]
 }

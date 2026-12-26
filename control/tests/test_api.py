@@ -35,21 +35,25 @@ def test_kb_assets_and_validation(client):
 
     overview = client.get("/admin-api/kb/frontend").json()
     names = [module["name"] for module in overview["modules"]]
-    assert len(names) == 16
-    assert {"customers", "tickets", "system-departments", "system-dicts", "system-logs", "knowledge-base"} <= set(names)
+    assert len(names) == 21
+    assert {
+        "customers", "tickets", "orders", "approvals", "mcp",
+        "system-departments", "system-dicts", "system-notices", "system-settings", "system-logs", "knowledge-base",
+    } <= set(names)
     assert overview["validation"]["ok"] is True
 
     workflows = client.get("/admin-api/kb/frontend/workflows").json()
     total = sum(len(group["workflows"]) for group in workflows["groups"])
-    assert total == 64
+    assert total == 82
 
     backend = client.get("/admin-api/kb/backend").json()
-    assert backend["modules"][0]["tableCount"] == 2
+    assert backend["modules"][0]["tableCount"] == 3
 
     module = client.get("/admin-api/kb/backend/modules/demo_ticket").json()
     assert module["tables"][0]["name"] == "demo_tickets"
 
     tools = client.get("/admin-api/kb/tools").json()
+    assert len(tools["tools"]) == 3
     assert tools["tools"][0]["name"] == "demo_ticket_summary"
 
 

@@ -3,7 +3,7 @@
   "branch": "main",
   "version": "0.3.0",
   "generatedAt": "2026-12-23T18:30:00.000Z",
-  "totalModules": 16,
+  "totalModules": 21,
   "modules": [
     {
       "name": "dashboard",
@@ -41,6 +41,32 @@
         "新建工单（客户、标题、分类、状态、优先级、金额、联系电话、创建日期）",
         "编辑工单与修改状态",
         "删除工单"
+      ],
+      "hasWorkflows": true
+    },
+    {
+      "name": "orders",
+      "title": "合同订单",
+      "description": "合同订单管理页面（路由 /orders）。支持按关键字、订单状态、产品类型筛选合同订单，受角色数据权限（dataScope）约束，支持新建、编辑状态与删除订单。",
+      "routePath": "/orders",
+      "capabilities": [
+        "按编号/标题/客户/负责人筛选合同订单",
+        "新建合同订单（关联客户、产品类型、状态、签约金额、负责人、签约日期）",
+        "编辑订单与更新交付状态",
+        "删除合同订单"
+      ],
+      "hasWorkflows": true
+    },
+    {
+      "name": "approvals",
+      "title": "审批中心",
+      "description": "AI 与高风险操作审批中心（路由 /approvals）。承接智能助手、MCP 外部调用与人工提交的待复核申请，支持通过后自动无头执行工作流、驳回与撤回。",
+      "routePath": "/approvals",
+      "capabilities": [
+        "按关键字、状态、风险等级与来源筛选审批单",
+        "查看审批参数载荷与执行结果",
+        "审批通过并自动执行关联工作流",
+        "驳回或撤回待审批申请"
       ],
       "hasWorkflows": true
     },
@@ -105,6 +131,30 @@
         "查看字典类型列表与字典项数量",
         "新增/编辑/删除字典类型",
         "查看、新增、编辑与删除字典项"
+      ],
+      "hasWorkflows": true
+    },
+    {
+      "name": "system-notices",
+      "title": "通知公告",
+      "description": "通知公告管理页面（路由 /system/notices）。支持发布、编辑、置顶与删除系统公告、业务通知与安全预警。",
+      "routePath": "/system/notices",
+      "capabilities": [
+        "按关键字、分类与状态检索通知公告",
+        "发布新公告并支持置顶",
+        "编辑与删除公告"
+      ],
+      "hasWorkflows": true
+    },
+    {
+      "name": "system-settings",
+      "title": "参数设置",
+      "description": "系统参数设置页面（路由 /system/settings）。维护安全策略、智能助手治理开关、MCP 写策略与界面参数。",
+      "routePath": "/system/settings",
+      "capabilities": [
+        "按关键字和分组筛选系统参数",
+        "修改内置治理开关与自定义参数",
+        "新增或删除自定义参数"
       ],
       "hasWorkflows": true
     },
@@ -176,6 +226,19 @@
       "capabilities": [
         "查看工具目录中每个工具的入参 Schema、输出指标与错误码",
         "查看统一流契约版本与帧定义并展开原始 JSON"
+      ],
+      "hasWorkflows": true
+    },
+    {
+      "name": "mcp",
+      "title": "MCP 服务",
+      "description": "MCP Server 管理与调试台（路由 /mcp）。基于前端工作流 KB、后端 P1 只读数据工具与 SQL 守卫动态暴露受 RBAC 管控的 MCP Tools / Resources / Prompts，支持个人令牌签发、调用审计与在线 JSON-RPC 调试。",
+      "routePath": "/mcp",
+      "capabilities": [
+        "浏览当前账号可调用的 MCP Tools / Resources / Prompts",
+        "签发与吊销 wamcp_ 个人访问令牌",
+        "在线调试 MCP JSON-RPC 2.0 端点",
+        "审计 MCP 调用日志"
       ],
       "hasWorkflows": true
     },

@@ -8,7 +8,9 @@ from typing import Any
 
 from .common import (
     BACKEND_KB_DIR,
+    BACKEND_TOOL_CATALOG_PATH,
     DATA_POLICY_PATH,
+    DATA_TOOLS_RUNTIME_PATH,
     DEPLOY_SQL_DIR,
     FRONTEND_KB_DIR,
     KB_SRC_BACKEND,
@@ -17,7 +19,12 @@ from .common import (
     REPO_ROOT,
     read_json,
 )
-from .generate_backend_kb import load_backend_sources, validate_backend_sources
+from .generate_backend_kb import (
+    load_backend_sources,
+    load_backend_tools_source,
+    validate_backend_sources,
+    validate_backend_tools,
+)
 from .generate_frontend_kb import load_source_modules, validate_frontend_modules
 
 GATEWAY_MENU_PATH_RE = re.compile(
@@ -58,6 +65,11 @@ def validate_sources() -> list[str]:
         load_offline_demo_config()
     except ValueError as exc:
         issues.append(str(exc))
+    try:
+        tools_doc = load_backend_tools_source()
+        issues.extend(validate_backend_tools(schema, tools_doc))
+    except ValueError as exc:
+        issues.append(str(exc))
     return issues
 
 
@@ -66,7 +78,15 @@ def validate_committed_assets() -> list[str]:
     issues: list[str] = []
     fe_meta_path = FRONTEND_KB_DIR / "metadata.json"
     be_meta_path = BACKEND_KB_DIR / "metadata.json"
-    for path in (fe_meta_path, be_meta_path, RECOMMEND_PATH, DATA_POLICY_PATH, OFFLINE_DEMO_PATH):
+    for path in (
+        fe_meta_path,
+        be_meta_path,
+        RECOMMEND_PATH,
+        DATA_POLICY_PATH,
+        OFFLINE_DEMO_PATH,
+        BACKEND_TOOL_CATALOG_PATH,
+        DATA_TOOLS_RUNTIME_PATH,
+    ):
         if not path.is_file():
             issues.append(f"缺少生成产物: {path.relative_to(REPO_ROOT)}")
     if issues:

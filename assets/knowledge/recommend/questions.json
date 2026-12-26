@@ -22,6 +22,18 @@
       "permission": "biz:ticket:view"
     },
     {
+      "id": "orders__query",
+      "label": "筛选合同订单",
+      "question": "筛选合同订单",
+      "permission": "biz:order:view"
+    },
+    {
+      "id": "approvals__query",
+      "label": "筛选审批单",
+      "question": "筛选审批单",
+      "permission": "biz:approval:view"
+    },
+    {
       "id": "demo-query",
       "label": "演示问数（离线探测）",
       "question": "演示问数",
@@ -33,6 +45,12 @@
       "label": "统计各状态工单数量",
       "question": "查一下各状态工单数量，并按状态画柱状图",
       "permission": "assistant:view"
+    },
+    {
+      "id": "order-region-stats",
+      "label": "各区域合同签约额排行",
+      "question": "查一下各区域客户的合同订单签约总金额排行",
+      "permission": "biz:order:view"
     }
   ]
 }

@@ -15,11 +15,17 @@ var operationResourceNames = []struct {
 }{
 	{"/api/biz/customers", "客户管理"},
 	{"/api/biz/tickets", "工单管理"},
+	{"/api/biz/orders", "合同订单"},
+	{"/api/approvals", "审批中心"},
 	{"/api/system/users", "用户管理"},
 	{"/api/system/roles", "角色权限"},
 	{"/api/system/menus", "菜单管理"},
 	{"/api/system/departments", "部门管理"},
 	{"/api/system/dicts", "字典管理"},
+	{"/api/system/notices", "通知公告"},
+	{"/api/system/settings", "参数设置"},
+	{"/api/mcp/tokens", "MCP服务"},
+	{"/api/workflows/execute", "工作流直调"},
 }
 
 func describeOperation(path, method string) (string, string) {
@@ -53,7 +59,8 @@ func (s *Server) operationLogger() gin.HandlerFunc {
 		if !strings.HasPrefix(path, "/api/") ||
 			strings.HasPrefix(path, "/api/auth/") ||
 			strings.HasPrefix(path, "/api/assistant") ||
-			strings.HasPrefix(path, "/api/asr") {
+			strings.HasPrefix(path, "/api/asr") ||
+			path == "/api/mcp" {
 			return
 		}
 		userID := currentUserID(c)

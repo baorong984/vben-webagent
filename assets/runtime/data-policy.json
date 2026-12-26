@@ -5,7 +5,8 @@
   "dataQuery": {
     "allowedTables": [
       "demo_tickets",
-      "demo_customers"
+      "demo_customers",
+      "demo_orders"
     ],
     "maskColumns": [
       "contact_phone"

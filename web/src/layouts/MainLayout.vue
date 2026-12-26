@@ -3,15 +3,20 @@ import {
   ApartmentOutlined,
   ApiOutlined,
   AppstoreOutlined,
+  AuditOutlined,
+  BellOutlined,
   BookOutlined,
   CloseOutlined,
+  CloudServerOutlined,
   ContactsOutlined,
+  ControlOutlined,
   DashboardOutlined,
   DatabaseOutlined,
   DownOutlined,
   ExperimentOutlined,
   FileTextOutlined,
   HistoryOutlined,
+  KeyOutlined,
   LogoutOutlined,
   MenuFoldOutlined,
   MenuOutlined,
@@ -20,14 +25,16 @@ import {
   RobotOutlined,
   SafetyCertificateOutlined,
   SettingOutlined,
+  ShoppingCartOutlined,
   TeamOutlined,
   ToolOutlined,
 } from '@ant-design/icons-vue';
-import { Modal } from 'ant-design-vue';
-import { computed, ref, watch, type Component } from 'vue';
+import { Modal, message } from 'ant-design-vue';
+import { computed, onMounted, reactive, ref, watch, type Component } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import type { MenuNode } from '@/api/auth';
+import { systemApi, type NoticeItem } from '@/api/system';
 import AssistantDock from '@/components/AssistantDock.vue';
 import { useAccessStore } from '@/store/access';
 import { useAssistantStore } from '@/store/assistant';
@@ -46,6 +53,10 @@ const collapsed = ref(false);
 const iconMap: Record<string, Component> = {
   api: ApiOutlined,
   appstore: AppstoreOutlined,
+  audit: AuditOutlined,
+  bell: BellOutlined,
+  cloud: CloudServerOutlined,
+  control: ControlOutlined,
   customer: ContactsOutlined,
   dashboard: DashboardOutlined,
   database: DatabaseOutlined,
@@ -56,6 +67,7 @@ const iconMap: Record<string, Component> = {
   history: HistoryOutlined,
   log: FileTextOutlined,
   menu: MenuOutlined,
+  order: ShoppingCartOutlined,
   robot: RobotOutlined,
   safety: SafetyCertificateOutlined,
   setting: SettingOutlined,
@@ -130,6 +142,53 @@ function closeTab(path: string) {
   }
 }
 
+const pinnedNotice = ref<NoticeItem | null>(null);
+const pwdModalOpen = ref(false);
+const pwdSaving = ref(false);
+const pwdForm = reactive({ oldPassword: '', newPassword: '', confirmPassword: '' });
+
+async function loadPinnedNotice() {
+  try {
+    const res = await systemApi.publishedNotices();
+    if (!res.bannerEnabled) {
+      pinnedNotice.value = null;
+      return;
+    }
+    pinnedNotice.value = (res.items || []).find((it) => it.pinned) || null;
+  } catch {
+    pinnedNotice.value = null;
+  }
+}
+
+async function submitPassword() {
+  if (!pwdForm.oldPassword || !pwdForm.newPassword) {
+    message.warning('请填写原密码与新密码');
+    return;
+  }
+  if (pwdForm.newPassword !== pwdForm.confirmPassword) {
+    message.warning('两次输入的新密码不一致');
+    return;
+  }
+  pwdSaving.value = true;
+  try {
+    await systemApi.changePassword({
+      oldPassword: pwdForm.oldPassword,
+      newPassword: pwdForm.newPassword,
+    });
+    message.success('密码修改成功');
+    pwdModalOpen.value = false;
+    pwdForm.oldPassword = '';
+    pwdForm.newPassword = '';
+    pwdForm.confirmPassword = '';
+  } finally {
+    pwdSaving.value = false;
+  }
+}
+
+onMounted(() => {
+  void loadPinnedNotice();
+});
+
 function handleLogout() {
   Modal.confirm({
     title: '退出登录',
@@ -199,7 +258,7 @@ function handleLogout() {
       </a-menu>
       <div v-show="!collapsed" class="sider-footer">
         <span>WebAgent Console</span>
-        <span class="sider-version">v0.3.0</span>
+        <span class="sider-version">v0.4.0</span>
       </div>
     </a-layout-sider>
 
@@ -231,6 +290,9 @@ function handleLogout() {
                 <a-menu-item key="profile" disabled>
                   <span class="muted">{{ userInfo?.username }} · {{ userInfo?.roleName }}</span>
                 </a-menu-item>
+                <a-menu-item key="password" @click="pwdModalOpen = true">
+                  <KeyOutlined /> 修改密码
+                </a-menu-item>
                 <a-menu-divider />
                 <a-menu-item key="logout" @click="handleLogout">
                   <LogoutOutlined /> 退出登录
@@ -258,11 +320,34 @@ function handleLogout() {
         </span>
       </div>
 
+      <a-alert
+        v-if="pinnedNotice"
+        :message="pinnedNotice.title"
+        :type="pinnedNotice.level === 'urgent' ? 'error' : 'info'"
+        banner
+        closable
+        @close="pinnedNotice = null"
+      />
+
       <a-layout-content class="app-content">
         <router-view />
       </a-layout-content>
     </a-layout>
   </a-layout>
+  <a-modal
+    v-model:open="pwdModalOpen"
+    :confirm-loading="pwdSaving"
+    ok-text="确认修改"
+    cancel-text="取消"
+    title="修改登录密码"
+    @ok="submitPassword"
+  >
+    <div style="display: flex; flex-direction: column; gap: 10px; padding-top: 6px">
+      <a-input-password v-model:value="pwdForm.oldPassword" placeholder="请输入原密码" />
+      <a-input-password v-model:value="pwdForm.newPassword" placeholder="请输入新密码" />
+      <a-input-password v-model:value="pwdForm.confirmPassword" placeholder="请再次输入新密码" />
+    </div>
+  </a-modal>
   <AssistantDock />
 </template>
 

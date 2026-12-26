@@ -17,12 +17,14 @@ export interface SystemRole {
   code: string;
   name: string;
   permissions: string[];
+  dataScope?: string;
 }
 
 export interface RolePayload {
   code: string;
   name: string;
   permissions: string[];
+  dataScope?: string;
 }
 
 export interface PermissionItem {
@@ -150,6 +152,56 @@ export interface UserPayload {
   status?: number;
 }
 
+export interface NoticeItem {
+  id: number;
+  title: string;
+  category: string;
+  level: string;
+  content: string;
+  pinned: boolean;
+  status: string;
+  publisher: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface NoticePayload {
+  title: string;
+  category: string;
+  level: string;
+  content: string;
+  pinned: boolean;
+  status: string;
+}
+
+export interface SettingItem {
+  id: number;
+  paramKey: string;
+  paramName: string;
+  paramValue: string;
+  groupName: string;
+  valueType: 'string' | 'number' | 'boolean';
+  builtin: boolean;
+  remark: string;
+  updatedAt: string;
+}
+
+export interface SettingPayload {
+  paramKey?: string;
+  paramName?: string;
+  paramValue: string;
+  groupName?: string;
+  valueType?: 'string' | 'number' | 'boolean';
+  remark?: string;
+}
+
+export const DATA_SCOPES = [
+  { value: 'all', label: '全部数据' },
+  { value: 'dept_and_child', label: '本部门及下级' },
+  { value: 'dept', label: '仅本部门' },
+  { value: 'self', label: '仅本人数据' },
+];
+
 export const systemApi = {
   users: (params: { page?: number; pageSize?: number; keyword?: string }) =>
     http.get<ListResult<SystemUser>>('/system/users', { params }),
@@ -187,4 +239,17 @@ export const systemApi = {
     http.delete<{ deleted: number }>(`/system/dicts/${typeId}/items/${itemId}`),
   logs: (params: { page?: number; pageSize?: number; keyword?: string; module?: string; method?: string }) =>
     http.get<ListResult<OperationLog>>('/system/logs', { params }),
+  notices: (params: { page?: number; pageSize?: number; keyword?: string; category?: string; status?: string; level?: string }) =>
+    http.get<ListResult<NoticeItem>>('/system/notices', { params }),
+  publishedNotices: () => http.get<{ items: NoticeItem[]; bannerEnabled: boolean }>('/notices/published'),
+  createNotice: (payload: NoticePayload) => http.post<{ id: number }>('/system/notices', payload),
+  updateNotice: (id: number, payload: NoticePayload) => http.put<{ id: number }>(`/system/notices/${id}`, payload),
+  deleteNotice: (id: number) => http.delete<{ deleted: number }>(`/system/notices/${id}`),
+  settings: (params?: { keyword?: string; groupName?: string }) =>
+    http.get<{ items: SettingItem[]; total: number }>('/system/settings', { params }),
+  createSetting: (payload: SettingPayload) => http.post<{ id: number }>('/system/settings', payload),
+  updateSetting: (id: number, payload: SettingPayload) => http.put<{ id: number }>(`/system/settings/${id}`, payload),
+  deleteSetting: (id: number) => http.delete<{ deleted: number }>(`/system/settings/${id}`),
+  changePassword: (payload: { oldPassword: string; newPassword: string }) =>
+    http.put<{ updated: boolean }>('/user/password', payload),
 };

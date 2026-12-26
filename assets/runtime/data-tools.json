@@ -1,0 +1,234 @@
+{
+  "generatedBy": "scripts/kb/generate_all.py",
+  "version": "0.3.0",
+  "generatedAt": "2026-12-23T18:30:00.000Z",
+  "tools": [
+    {
+      "name": "demo_ticket_summary",
+      "title": "演示工单概览",
+      "description": "按状态或优先级汇总演示工单的数量与金额，仅返回标量指标，不做任何写操作。",
+      "stage": "P1",
+      "access": "read",
+      "permission": "biz:ticket:view",
+      "requiresConfirm": false,
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "可选：只统计指定状态（open / processing / resolved / closed）",
+            "enum": [
+              "open",
+              "processing",
+              "resolved",
+              "closed"
+            ]
+          },
+          "priority": {
+            "type": "string",
+            "description": "可选：只统计指定优先级（low / medium / high）",
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ]
+          }
+        }
+      },
+      "outputs": [
+        {
+          "name": "ticket_count",
+          "type": "integer",
+          "unit": "个",
+          "exposure": "metric",
+          "description": "工单总数"
+        },
+        {
+          "name": "total_amount",
+          "type": "number",
+          "unit": "元",
+          "exposure": "metric",
+          "description": "工单金额合计"
+        }
+      ],
+      "tables": [
+        "demo_tickets"
+      ],
+      "columns": [
+        {
+          "name": "ticket_count",
+          "label": "工单总数"
+        },
+        {
+          "name": "total_amount",
+          "label": "工单金额合计"
+        }
+      ],
+      "baseSql": "SELECT COUNT(*) AS ticket_count, COALESCE(SUM(amount), 0) AS total_amount FROM demo_tickets",
+      "filters": [
+        {
+          "param": "status",
+          "expr": "status = ?"
+        },
+        {
+          "param": "priority",
+          "expr": "priority = ?"
+        }
+      ]
+    },
+    {
+      "name": "demo_order_summary",
+      "title": "合同订单签约汇总",
+      "description": "按订单状态或产品类型汇总合同订单笔数与签约总金额（只读指标工具）。",
+      "stage": "P1",
+      "access": "read",
+      "permission": "biz:order:view",
+      "requiresConfirm": false,
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "可选：订单状态（pending / paid / delivering / completed / cancelled）",
+            "enum": [
+              "pending",
+              "paid",
+              "delivering",
+              "completed",
+              "cancelled"
+            ]
+          },
+          "product_type": {
+            "type": "string",
+            "description": "可选：产品类型（标准版 / 企业版 / 私有化部署）",
+            "enum": [
+              "标准版",
+              "企业版",
+              "私有化部署"
+            ]
+          }
+        }
+      },
+      "outputs": [
+        {
+          "name": "order_count",
+          "type": "integer",
+          "unit": "笔",
+          "exposure": "metric",
+          "description": "合同订单笔数"
+        },
+        {
+          "name": "signed_amount",
+          "type": "number",
+          "unit": "元",
+          "exposure": "metric",
+          "description": "签约总金额"
+        }
+      ],
+      "tables": [
+        "demo_orders"
+      ],
+      "columns": [
+        {
+          "name": "order_count",
+          "label": "合同订单笔数"
+        },
+        {
+          "name": "signed_amount",
+          "label": "签约总金额"
+        }
+      ],
+      "baseSql": "SELECT COUNT(*) AS order_count, COALESCE(SUM(amount), 0) AS signed_amount FROM demo_orders",
+      "filters": [
+        {
+          "param": "status",
+          "expr": "status = ?"
+        },
+        {
+          "param": "product_type",
+          "expr": "product_type = ?"
+        }
+      ]
+    },
+    {
+      "name": "demo_customer_region_stats",
+      "title": "区域客户与签约分布",
+      "description": "按客户所属区域统计客户数与累计合同订单金额（只读跨表聚合工具）。",
+      "stage": "P1",
+      "access": "read",
+      "permission": "biz:customer:view",
+      "requiresConfirm": false,
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {
+          "region": {
+            "type": "string",
+            "description": "可选：只看指定区域（华东 / 华北 / 华南 / 西南）",
+            "enum": [
+              "华东",
+              "华北",
+              "华南",
+              "西南"
+            ]
+          }
+        }
+      },
+      "outputs": [
+        {
+          "name": "region",
+          "type": "string",
+          "unit": "",
+          "exposure": "metric",
+          "description": "所属区域"
+        },
+        {
+          "name": "customer_count",
+          "type": "integer",
+          "unit": "家",
+          "exposure": "metric",
+          "description": "客户数量"
+        },
+        {
+          "name": "order_amount",
+          "type": "number",
+          "unit": "元",
+          "exposure": "metric",
+          "description": "签约总金额"
+        }
+      ],
+      "tables": [
+        "demo_customers",
+        "demo_orders"
+      ],
+      "columns": [
+        {
+          "name": "region",
+          "label": "所属区域"
+        },
+        {
+          "name": "customer_count",
+          "label": "客户数量"
+        },
+        {
+          "name": "order_amount",
+          "label": "签约总金额"
+        }
+      ],
+      "baseSql": "SELECT c.region AS region, COUNT(DISTINCT c.id) AS customer_count, COALESCE(SUM(o.amount), 0) AS order_amount FROM demo_customers c LEFT JOIN demo_orders o ON o.customer_id = c.id",
+      "groupBySql": "GROUP BY c.region",
+      "orderBySql": "ORDER BY order_amount DESC, c.region ASC",
+      "filters": [
+        {
+          "param": "region",
+          "expr": "c.region = ?"
+        }
+      ]
+    }
+  ]
+}

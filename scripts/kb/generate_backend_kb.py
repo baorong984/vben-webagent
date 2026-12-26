@@ -23,6 +23,7 @@ from .common import (
     DEMO_SCHEMA_PATH,
     DEMO_SEED_PATH,
     KB_SRC_BACKEND,
+    KB_SRC_BACKEND_TOOLS,
     KB_SRC_OFFLINE_DEMO,
     dump_json,
     read_json,
@@ -54,6 +55,127 @@ def load_offline_demo_config() -> dict[str, Any]:
     if not isinstance(doc, dict) or not isinstance(doc.get("demoQuery"), dict):
         raise ValueError("kb-src/offline_demo.json: demoQuery 必须是对象")
     return doc
+
+
+def load_backend_tools_source() -> dict[str, Any]:
+    doc = read_json(KB_SRC_BACKEND_TOOLS)
+    if not isinstance(doc, dict) or doc.get("kind") != "data_tool_catalog":
+        raise ValueError("kb-src/backend/tools.json: kind 必须为 data_tool_catalog")
+    if not isinstance(doc.get("tools"), list) or not doc["tools"]:
+        raise ValueError("kb-src/backend/tools.json: tools 必须是非空数组")
+    return doc
+
+
+def validate_backend_tools(schema: dict[str, Any], tools_doc: dict[str, Any]) -> list[str]:
+    issues: list[str] = []
+    table_names = {table.get("name") for table in schema.get("tables", []) if isinstance(table, dict)}
+    seen_names: set[str] = set()
+    for idx, item in enumerate(tools_doc.get("tools") or []):
+        label = f"tools[{idx}]"
+        if not isinstance(item, dict):
+            issues.append(f"{label}: 必须是对象")
+            continue
+        name = str(item.get("name") or "").strip()
+        if not IDENT_RE.fullmatch(name):
+            issues.append(f"{label}: 工具名非法 {name!r}")
+            continue
+        label = f"tool {name}"
+        if name in seen_names:
+            issues.append(f"{label}: 工具名重复")
+        seen_names.add(name)
+        if item.get("access") != "read":
+            issues.append(f"{label}: 首期只允许只读工具 (access=read)")
+        rt = item.get("runtime")
+        if not isinstance(rt, dict):
+            issues.append(f"{label}: 缺少 runtime 执行定义")
+            continue
+        rt_tables = rt.get("tables")
+        if not isinstance(rt_tables, list) or not rt_tables:
+            issues.append(f"{label}: runtime.tables 不能为空")
+        else:
+            for tname in rt_tables:
+                if tname not in table_names:
+                    issues.append(f"{label}: runtime.tables 引用未定义表 {tname}")
+        if not str(rt.get("baseSql") or "").strip():
+            issues.append(f"{label}: runtime.baseSql 不能为空")
+        cols = rt.get("columns")
+        if not isinstance(cols, list) or not cols:
+            issues.append(f"{label}: runtime.columns 不能为空")
+    return issues
+
+
+def build_tool_catalog_and_runtime(version: str, generated_at: str) -> tuple[str, str]:
+    schema, _ = load_backend_sources()
+    tools_doc = load_backend_tools_source()
+    issues = validate_backend_tools(schema, tools_doc)
+    if issues:
+        raise ValueError("数据工具源校验失败:\n" + "\n".join(f"  - {item}" for item in issues))
+
+    catalog_tools: list[dict[str, Any]] = []
+    runtime_tools: list[dict[str, Any]] = []
+    for item in tools_doc["tools"]:
+        pub: dict[str, Any] = {
+            "name": item["name"],
+            "title": item["title"],
+            "description": item["description"],
+            "stage": item.get("stage", "P1"),
+            "access": item.get("access", "read"),
+            "requires_confirm": bool(item.get("requires_confirm", False)),
+            "result_frame": item.get("result_frame", "tool_result"),
+            "parameters": item["parameters"],
+            "outputs": item.get("outputs", []),
+            "error_codes": item.get("error_codes", []),
+        }
+        if item.get("permission"):
+            pub["permission"] = item["permission"]
+        if item.get("example_tool_call"):
+            pub["example_tool_call"] = item["example_tool_call"]
+        catalog_tools.append(pub)
+
+        rt = item["runtime"]
+        rt_entry: dict[str, Any] = {
+            "name": item["name"],
+            "title": item["title"],
+            "description": item["description"],
+            "stage": item.get("stage", "P1"),
+            "access": item.get("access", "read"),
+            "permission": str(item.get("permission") or ""),
+            "requiresConfirm": bool(item.get("requires_confirm", False)),
+            "parameters": {
+                "type": item["parameters"].get("type", "object"),
+                "additionalProperties": bool(item["parameters"].get("additionalProperties", False)),
+                "required": list(item["parameters"].get("required") or []),
+                "properties": item["parameters"].get("properties") or {},
+            },
+            "outputs": item.get("outputs", []),
+            "tables": list(rt["tables"]),
+            "columns": list(rt["columns"]),
+            "baseSql": str(rt["baseSql"]).strip(),
+        }
+        if rt.get("groupBySql"):
+            rt_entry["groupBySql"] = str(rt["groupBySql"]).strip()
+        if rt.get("orderBySql"):
+            rt_entry["orderBySql"] = str(rt["orderBySql"]).strip()
+        if rt.get("filters"):
+            rt_entry["filters"] = list(rt["filters"])
+        runtime_tools.append(rt_entry)
+
+    catalog = {
+        "catalog_version": str(tools_doc.get("catalog_version") or "1.0.0"),
+        "kind": "data_tool_catalog",
+        "description": tools_doc.get("description", ""),
+        "handle_policy": tools_doc.get("handle_policy", "session_binding"),
+        "stages": list(tools_doc.get("stages") or ["P1", "P2"]),
+        "exposure_classes": list(tools_doc.get("exposure_classes") or ["metric", "geometry_wgs84", "server_only"]),
+        "tools": catalog_tools,
+    }
+    runtime_doc = {
+        "generatedBy": "scripts/kb/generate_all.py",
+        "version": version,
+        "generatedAt": generated_at,
+        "tools": runtime_tools,
+    }
+    return dump_json(catalog), dump_json(runtime_doc)
 
 
 def _sql_str(value: str) -> str:

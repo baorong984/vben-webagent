@@ -54,31 +54,41 @@ def test_generation_is_deterministic_and_complete():
     second = generate_all.build_all(FIXED_VERSION, FIXED_TIME)
     assert first == second
     rels = {p.relative_to(REPO_ROOT).as_posix() for p in first}
-    assert len(rels) == 24
+    assert len(rels) == 31
     assert {
         "assets/knowledge/frontend-kb/metadata.json",
         "assets/knowledge/backend-kb/metadata.json",
+        "assets/knowledge/backend-kb/tools/data_tool_catalog.json",
         "assets/knowledge/recommend/questions.json",
         "assets/runtime/data-policy.json",
+        "assets/runtime/data-tools.json",
         "assets/runtime/offline-demo.json",
         "deploy/mysql/generated/02_demo_business_schema.sql",
         "deploy/mysql/generated/03_demo_business_seed.sql",
         "assets/knowledge/frontend-kb/modules/customers.json",
         "assets/knowledge/frontend-kb/modules/tickets.json",
+        "assets/knowledge/frontend-kb/modules/orders.json",
+        "assets/knowledge/frontend-kb/modules/approvals.json",
+        "assets/knowledge/frontend-kb/modules/mcp.json",
+        "assets/knowledge/frontend-kb/modules/system-notices.json",
+        "assets/knowledge/frontend-kb/modules/system-settings.json",
         "assets/knowledge/frontend-kb/modules/assistant-playground.json",
         "assets/knowledge/backend-kb/modules/demo_ticket.json",
     } <= rels
     frontend_meta = json.loads(first[FRONTEND_KB_DIR / "metadata.json"])
     assert frontend_meta["version"] == FIXED_VERSION
     assert frontend_meta["generatedAt"] == FIXED_TIME
-    assert frontend_meta["totalModules"] == 16
+    assert frontend_meta["totalModules"] == 21
 
 
 def test_frontend_kb_matches_routes_views_and_unique_workflows():
     meta = read_json(FRONTEND_KB_DIR / "metadata.json")
     menu_paths = gateway_menu_paths()
     assert "/assistant" in menu_paths
-    assert meta["totalModules"] == len(meta["modules"]) == 16
+    assert "/orders" in menu_paths
+    assert "/approvals" in menu_paths
+    assert "/mcp" in menu_paths
+    assert meta["totalModules"] == len(meta["modules"]) == 21
     workflow_ids: set[str] = set()
     for entry in meta["modules"]:
         doc = read_json(FRONTEND_KB_DIR / "modules" / f"{entry['name']}.json")
@@ -91,7 +101,7 @@ def test_frontend_kb_matches_routes_views_and_unique_workflows():
             workflow_ids.add(wf["id"])
             assert wf["steps"], wf["id"]
             assert any(step["type"] == "navigate" for step in wf["steps"]), wf["id"]
-    assert len(workflow_ids) == 64
+    assert len(workflow_ids) == 82
 
 
 def test_frontend_write_workflows_declare_permissions_and_form_ids():
@@ -108,7 +118,7 @@ def test_frontend_write_workflows_declare_permissions_and_form_ids():
                 if step["type"] == "form_fill":
                     form = (step.get("params") or {}).get("form")
                     assert isinstance(form, str) and form, f"{wf['id']} form_fill 缺少 form"
-    assert write_count == 26
+    assert write_count == 32
     customers = read_json(FRONTEND_KB_DIR / "modules" / "customers.json")
     by_id = {wf["id"]: wf for wf in customers["workflows"]}
     assert by_id["customers__create"]["permission"] == "biz:customer:manage"
@@ -123,10 +133,10 @@ def test_backend_kb_matches_structured_schema():
     schema = read_json(REPO_ROOT / "db" / "schema" / "demo_tables.json")
     assert meta["dialect"] == "mysql"
     assert meta["totalModules"] == 1
-    assert meta["totalTables"] == 2
+    assert meta["totalTables"] == 3
     doc = read_json(BACKEND_KB_DIR / "modules" / "demo_ticket.json")
     kb_tables = {table["name"]: table for table in doc["tables"]}
-    assert set(kb_tables) == {"demo_customers", "demo_tickets"}
+    assert set(kb_tables) == {"demo_customers", "demo_tickets", "demo_orders"}
     for source_table in schema["tables"]:
         kb_table = kb_tables[source_table["name"]]
         assert kb_table["comment"] == source_table["comment"]
@@ -143,7 +153,14 @@ def test_backend_kb_matches_structured_schema():
             "to_table": "demo_customers",
             "to_column": "id",
             "cardinality": "N:1",
-        }
+        },
+        {
+            "from_table": "demo_orders",
+            "from_column": "customer_id",
+            "to_table": "demo_customers",
+            "to_column": "id",
+            "cardinality": "N:1",
+        },
     ]
 
 
@@ -154,21 +171,26 @@ def test_recommend_questions_are_valid():
     assert "customers__query" in items
     assert "tickets__query" in items
     assert "tickets__create" in items
+    assert "orders__query" in items
+    assert "approvals__query" in items
     assert "ticket-status-stats" in items
+    assert "order-region-stats" in items
     assert "open_assistant_playground" not in items
-    assert len(items) == len(rec["items"]) == 5
+    assert len(items) == len(rec["items"]) == 8
 
 
 def test_generated_sql_has_ddl_and_deterministic_seed():
     ddl = (DEPLOY_SQL_DIR / "02_demo_business_schema.sql").read_text(encoding="utf-8")
     seed = (DEPLOY_SQL_DIR / "03_demo_business_seed.sql").read_text(encoding="utf-8")
     assert "CREATE TABLE IF NOT EXISTS `demo_tickets`" in ddl
+    assert "CREATE TABLE IF NOT EXISTS `demo_orders`" in ddl
     assert "COMMENT '工单状态：open / processing / resolved / closed'" in ddl
     assert "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4" in ddl
     assert "USE webagent_demo;" in ddl and "USE webagent_demo;" in seed
-    assert len(re.findall(r"^  \(", seed, re.M)) == 32  # 8 customers + 24 tickets
+    assert len(re.findall(r"^  \(", seed, re.M)) == 44  # 8 customers + 24 tickets + 12 orders
     assert seed.count("INSERT IGNORE INTO `demo_customers`") == 1
     assert seed.count("INSERT IGNORE INTO `demo_tickets`") == 1
+    assert seed.count("INSERT IGNORE INTO `demo_orders`") == 1
 
 
 def test_frontend_source_validation_rejects_duplicate_workflow_id():

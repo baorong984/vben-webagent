@@ -316,6 +316,152 @@
         "contact_phone": "13810003151",
         "created_date": "2026-12-23"
       }
+    ],
+    "demo_orders": [
+      {
+        "id": 1,
+        "order_no": "ORD-20261201-0001",
+        "customer_id": 1,
+        "title": "2026年度智能运维私有化合同",
+        "product_type": "私有化部署",
+        "status": "completed",
+        "amount": 186000,
+        "owner_name": "陈远",
+        "contact_phone": "13800138001",
+        "signed_date": "2026-12-01"
+      },
+      {
+        "id": 2,
+        "order_no": "ORD-20261203-0002",
+        "customer_id": 2,
+        "title": "华北场站企业版年框订阅",
+        "product_type": "企业版",
+        "status": "paid",
+        "amount": 68000,
+        "owner_name": "林岚",
+        "contact_phone": "13900139002",
+        "signed_date": "2026-12-03"
+      },
+      {
+        "id": 3,
+        "order_no": "ORD-20261205-0003",
+        "customer_id": 3,
+        "title": "南岭输电巡检平台扩容包",
+        "product_type": "企业版",
+        "status": "delivering",
+        "amount": 92000,
+        "owner_name": "周明",
+        "contact_phone": "13700137003",
+        "signed_date": "2026-12-05"
+      },
+      {
+        "id": 4,
+        "order_no": "ORD-20261207-0004",
+        "customer_id": 4,
+        "title": "蜀道管养工单系统标准版",
+        "product_type": "标准版",
+        "status": "completed",
+        "amount": 28000,
+        "owner_name": "陈远",
+        "contact_phone": "13600136004",
+        "signed_date": "2026-12-07"
+      },
+      {
+        "id": 5,
+        "order_no": "ORD-20261210-0005",
+        "customer_id": 5,
+        "title": "江海检测AI问数工作台部署",
+        "product_type": "私有化部署",
+        "status": "delivering",
+        "amount": 240000,
+        "owner_name": "林岚",
+        "contact_phone": "13500135005",
+        "signed_date": "2026-12-10"
+      },
+      {
+        "id": 6,
+        "order_no": "ORD-20261212-0006",
+        "customer_id": 6,
+        "title": "北原风电运维团队标准版",
+        "product_type": "标准版",
+        "status": "pending",
+        "amount": 19800,
+        "owner_name": "苏晴",
+        "contact_phone": "13400134006",
+        "signed_date": "2026-12-12"
+      },
+      {
+        "id": 7,
+        "order_no": "ORD-20261215-0007",
+        "customer_id": 7,
+        "title": "岭南轨道巡检MCP集成专项",
+        "product_type": "私有化部署",
+        "status": "paid",
+        "amount": 158000,
+        "owner_name": "周明",
+        "contact_phone": "13300133007",
+        "signed_date": "2026-12-15"
+      },
+      {
+        "id": 8,
+        "order_no": "ORD-20261218-0008",
+        "customer_id": 8,
+        "title": "云岭低空作业中心企业版续费",
+        "product_type": "企业版",
+        "status": "pending",
+        "amount": 75000,
+        "owner_name": "苏晴",
+        "contact_phone": "13200132008",
+        "signed_date": "2026-12-18"
+      },
+      {
+        "id": 9,
+        "order_no": "ORD-20261220-0009",
+        "customer_id": 1,
+        "title": "星河二期多租户知识库增购",
+        "product_type": "企业版",
+        "status": "paid",
+        "amount": 54000,
+        "owner_name": "陈远",
+        "contact_phone": "13800138001",
+        "signed_date": "2026-12-20"
+      },
+      {
+        "id": 10,
+        "order_no": "ORD-20261221-0010",
+        "customer_id": 3,
+        "title": "南岭季度驻场咨询补充协议",
+        "product_type": "标准版",
+        "status": "cancelled",
+        "amount": 12000,
+        "owner_name": "周明",
+        "contact_phone": "13700137003",
+        "signed_date": "2026-12-21"
+      },
+      {
+        "id": 11,
+        "order_no": "ORD-20261222-0011",
+        "customer_id": 5,
+        "title": "江海智能审批与审计模块增购",
+        "product_type": "企业版",
+        "status": "completed",
+        "amount": 62000,
+        "owner_name": "林岚",
+        "contact_phone": "13500135005",
+        "signed_date": "2026-12-22"
+      },
+      {
+        "id": 12,
+        "order_no": "ORD-20261224-0012",
+        "customer_id": 2,
+        "title": "远山能源2027首季维保预签单",
+        "product_type": "私有化部署",
+        "status": "pending",
+        "amount": 210000,
+        "owner_name": "苏晴",
+        "contact_phone": "13900139002",
+        "signed_date": "2026-12-24"
+      }
     ]
   }
 }
